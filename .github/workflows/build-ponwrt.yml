@@ -10,7 +10,7 @@ env:
   # 唯一真相源：固件版本后缀的作者名（LuCI 概览页「固件版本」）
   # https://github.com/jzhou404gmail/ponwrt/
   #https://github.com/yveming/openwrt-pon
-  FW_AUTHOR: 'ztb'
+  FW_AUTHOR: 'ymschh'
 # https://github.com/wuziwei/ponwrt-ZN504-HG5585F
 # https://github.com/ztb666ai/ponwrt
   REPO_URL: ${{ github.event.inputs.source == 'pbs05/ponwrt' && 'https://github.com/pbs05/ponwrt' || 'https://github.com/ztb666ai/ponwrt' }}
@@ -40,7 +40,7 @@ on:
       source:
         description: '编译源码仓库'
         required: true
-        default: 'fork'
+        default: 'pbs05/ponwrt'
         type: choice
         options:
           - fork
@@ -56,7 +56,7 @@ on:
       soc:
         description: 'SoC 平台'
         required: true
-        default: 'an7583'
+        default: 'an7581'
         type: choice
         options:
           - an7581
@@ -83,7 +83,7 @@ on:
       proxy:
         description: '代理插件变体 (openclash / dae / 留空=都不装)'
         required: false
-        default: 'dae'
+        default: ''
         type: choice
         options:
           - ''
