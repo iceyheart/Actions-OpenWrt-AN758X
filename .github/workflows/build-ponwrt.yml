@@ -461,11 +461,33 @@ jobs:
       - name: Load custom configuration
         run: |
           cd "$BUILD_ROOT/openwrt"
-          [ -e "$GITHUB_WORKSPACE/files" ] && cp -r "$GITHUB_WORKSPACE/files" files
+          mkdir -p files
 
-          # git 可能在 checkout 时丢掉 exec bit，rpcd 就执行不了 tempinfo
-          [ -d files/sbin ] && chmod +x files/sbin/* 2>/dev/null
-          [ -d files/etc/uci-defaults ] && chmod +x files/etc/uci-defaults/* 2>/dev/null
+          # 1) 合并仓库中的 files/ 目录（若存在）
+          if [ -d "$GITHUB_WORKSPACE/files" ]; then
+            cp -rf "$GITHUB_WORKSPACE/files/." files/
+            echo "✅ 已合并自定义 files/ 目录"
+          fi
+
+          # 2) 将仓库根目录下的 etc/ 及其所有子目录合并到固件 /etc
+          if [ -d "$GITHUB_WORKSPACE/etc" ]; then
+            mkdir -p files/etc
+            cp -rf "$GITHUB_WORKSPACE/etc/." files/etc/
+            echo "✅ 已合并自定义 etc/ 目录到固件 /etc"
+          fi
+
+          # 3) 修复可执行权限（git checkout 可能会丢失 +x 权限）
+          [ -d files/sbin ] && chmod +x files/sbin/* 2>/dev/null || true
+          [ -d files/usr/bin ] && chmod +x files/usr/bin/* 2>/dev/null || true
+          [ -d files/usr/sbin ] && chmod +x files/usr/sbin/* 2>/dev/null || true
+          [ -d files/etc/init.d ] && chmod +x files/etc/init.d/* 2>/dev/null || true
+          [ -d files/etc/uci-defaults ] && chmod +x files/etc/uci-defaults/* 2>/dev/null || true
+
+          # 4) 打印最终注入的 /etc 文件清单，便于在 Actions 日志中核对
+          if [ -d files/etc ] && [ -n "$(ls -A files/etc 2>/dev/null)" ]; then
+            echo ">>> 即将打包进固件 /etc 的文件列表："
+            find files/etc -type f | sort
+          fi
 
           # =========================================================
           # 关键：先用源码自带的 configs/<soc>.config 基座打底
