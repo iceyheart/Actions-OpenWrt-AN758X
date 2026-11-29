@@ -1,0 +1,55 @@
+
+config interface 'loopback'
+	option device 'lo'
+	option proto 'static'
+	list ipaddr '127.0.0.1/8'
+
+config globals 'globals'
+	option dhcp_default_duid '0004139688c8805451f086dafff26a70f9a1'
+	option ula_prefix 'fd2f:a09:980e::/48'
+	option packet_steering '0'
+
+config device
+	option name 'br-lan'
+	option type 'bridge'
+	list ports 'lan1'
+	list ports 'lan2'
+	list ports 'lan3'
+	list ports 'lan4'
+	option igmp_snooping '0'
+
+config interface 'lan'
+	option device 'br-lan'
+	option proto 'static'
+	option ip6assign '60'
+	list ipaddr '10.0.0.1/24'
+
+config interface 'wan'
+	option device 'pon0.400'
+	option proto 'pppoe'
+	option sourcefilter '0'
+	option username '13705939589'
+	option password '787399'
+	option norelease '1'
+
+config device
+	option type '8021q'
+	option ifname 'pon0'
+	option vid '400'
+	option name 'pon0.400'
+
+config route
+	option target '100.64.0.0/10'
+	option gateway '10.0.0.30'
+
+config route
+	option target '198.18.0.0/16'
+	option gateway '10.0.0.10'
+
+config route
+	option target '91.108.0.0/16'
+	option gateway '10.0.0.10'
+
+config route
+	option target '149.154.0.0/16'
+	option gateway '10.0.0.10'
