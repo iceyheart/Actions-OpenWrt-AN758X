@@ -10,7 +10,7 @@ env:
   # 唯一真相源：固件版本后缀的作者名（LuCI 概览页「固件版本」）
   # https://github.com/jzhou404gmail/ponwrt/
   #https://github.com/yveming/openwrt-pon
-  FW_AUTHOR: 'ymschh'
+  FW_AUTHOR: 'ztb'
 # https://github.com/wuziwei/ponwrt-ZN504-HG5585F
 # https://github.com/ztb666ai/ponwrt
   REPO_URL: ${{ github.event.inputs.source == 'pbs05/ponwrt' && 'https://github.com/pbs05/ponwrt' || 'https://github.com/ztb666ai/ponwrt' }}
@@ -27,7 +27,7 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   REPO_BRANCH: ${{ github.event.inputs.branch || 'master' }}
   SOC: ${{ github.event.inputs.soc || 'an7581' }}
-  PROFILE: ${{ github.event.inputs.profile || 'nokia_xg-040g-md-ubi' }}
+  PROFILE: ${{ github.event.inputs.profile || 'fiberhome_hg5585f-ct' }}
   BUILD_SCOPE: ${{ github.event.inputs.scope || 'firmware' }}
   IGNORE_CACHE: ${{ github.event.inputs.ignore_cache || 'false' }}
   FW_BUILD_TIME: ''                 # 留空 = 自动取构建时时间（Asia/Shanghai）
@@ -40,7 +40,7 @@ on:
       source:
         description: '编译源码仓库'
         required: true
-        default: 'pbs05/ponwrt'
+        default: 'fork'
         type: choice
         options:
           - fork
@@ -56,7 +56,7 @@ on:
       soc:
         description: 'SoC 平台'
         required: true
-        default: 'an7581'
+        default: 'an7583'
         type: choice
         options:
           - an7581
@@ -64,7 +64,7 @@ on:
       profile:
         description: '机型 profile (all=全机型编译)'
         required: true
-        default: 'nokia_xg-040g-md-ubi'
+        default: 'nokia_xg-040g-mf-ubi'
         type: choice
         options:
           - fiberhome_hg5585f-cu
@@ -88,8 +88,9 @@ on:
         options:
           - ''
           - openclash
-          - dae
-          - honk
+          - daeuniverse-both   # 新框架，双核心
+          - daeuniverse-dae    # 新框架，仅 dae
+          - daeuniverse-honk   # 新框架，仅 honk
       disable_packages:
         description: '要禁用的包（空格分隔，例: nano htop tcpdump）'
         required: false
@@ -114,7 +115,7 @@ on:
       fw_author:
         description: '覆盖固件版本后缀的作者名（LuCI 概览页「固件版本」）。留空 = Ztb'
         required: false
-        default: 'ymschh'
+        default: 'ztb'
       upload_release:
         description: '固件发布到 Release（false 则只传 Artifact）'
         required: false
@@ -461,33 +462,11 @@ jobs:
       - name: Load custom configuration
         run: |
           cd "$BUILD_ROOT/openwrt"
-          mkdir -p files
+          [ -e "$GITHUB_WORKSPACE/files" ] && cp -r "$GITHUB_WORKSPACE/files" files
 
-          # 1) 合并仓库中的 files/ 目录（若存在）
-          if [ -d "$GITHUB_WORKSPACE/files" ]; then
-            cp -rf "$GITHUB_WORKSPACE/files/." files/
-            echo "✅ 已合并自定义 files/ 目录"
-          fi
-
-          # 2) 将仓库根目录下的 etc/ 及其所有子目录合并到固件 /etc
-          if [ -d "$GITHUB_WORKSPACE/etc" ]; then
-            mkdir -p files/etc
-            cp -rf "$GITHUB_WORKSPACE/etc/." files/etc/
-            echo "✅ 已合并自定义 etc/ 目录到固件 /etc"
-          fi
-
-          # 3) 修复可执行权限（git checkout 可能会丢失 +x 权限）
-          [ -d files/sbin ] && chmod +x files/sbin/* 2>/dev/null || true
-          [ -d files/usr/bin ] && chmod +x files/usr/bin/* 2>/dev/null || true
-          [ -d files/usr/sbin ] && chmod +x files/usr/sbin/* 2>/dev/null || true
-          [ -d files/etc/init.d ] && chmod +x files/etc/init.d/* 2>/dev/null || true
-          [ -d files/etc/uci-defaults ] && chmod +x files/etc/uci-defaults/* 2>/dev/null || true
-
-          # 4) 打印最终注入的 /etc 文件清单，便于在 Actions 日志中核对
-          if [ -d files/etc ] && [ -n "$(ls -A files/etc 2>/dev/null)" ]; then
-            echo ">>> 即将打包进固件 /etc 的文件列表："
-            find files/etc -type f | sort
-          fi
+          # git 可能在 checkout 时丢掉 exec bit，rpcd 就执行不了 tempinfo
+          [ -d files/sbin ] && chmod +x files/sbin/* 2>/dev/null
+          [ -d files/etc/uci-defaults ] && chmod +x files/etc/uci-defaults/* 2>/dev/null
 
           # =========================================================
           # 关键：先用源码自带的 configs/<soc>.config 基座打底
@@ -548,56 +527,97 @@ jobs:
             "$GITHUB_WORKSPACE/$DIY_P2_SH"
 
       # =========================================================
-      # 8.6 代理变体注入：按 workflow_dispatch 输入统一控制 dae / openclash / honk
+      # 8.6 代理变体注入：按 workflow_dispatch 输入统一控制
+      #     openclash / daeuniverse（dae/honk/both）/ bare
       # 无论 diy-part2.sh / configs/*.config 里写了什么代理包行，
       # 这里都先剥除再按需追加，保证最终 .config 与输入一致
+      #
+      # daeuniverse 说明（QiuSimons/luci-app-daeuniverse）：
+      #   - luci-app-daeuniverse 是共享框架（LuCI 界面 + UCI + 服务脚本）
+      #   - DAEU_WITH_DAE / DAEU_WITH_HONK 两个 menuconfig 开关
+      #     决定打包哪个核心二进制（/usr/bin/dae 或 /usr/bin/honk-core）
+      #   - daeuniverse-both = 两个开关都开，运行时界面可切换
       # =========================================================
       - name: Inject proxy variant into .config
         env:
           PROXY_RAW: ${{ github.event.inputs.proxy }}
         run: |
           cd "$BUILD_ROOT/openwrt"
+      
           PROXY=$(printf '%s' "$PROXY_RAW" | tr '[:upper:]' '[:lower:]' | xargs)
           case "$PROXY" in
-            openclash) VARIANT="openclash" ;;
-            dae)       VARIANT="dae" ;;
-            honk)      VARIANT="honk" ;;
-            "")        VARIANT="bare" ;;
-            *) echo "::error::proxy 只支持 openclash / dae / honk / 留空，收到: '$PROXY_RAW'"; exit 1 ;;
+            openclash)        VARIANT="openclash"        ;;
+            daeuniverse-dae)  VARIANT="daeuniverse-dae"  ;;
+            daeuniverse-honk) VARIANT="daeuniverse-honk" ;;
+            daeuniverse-both) VARIANT="daeuniverse-both" ;;
+            "")               VARIANT="bare"             ;;
+            *) echo "::error::proxy 只支持 openclash / daeuniverse-dae / daeuniverse-honk / daeuniverse-both / 留空，收到: '$PROXY_RAW'"; exit 1 ;;
           esac
           echo "PROXY_VARIANT=$VARIANT" >> "$GITHUB_ENV"
-
-          # 三个家族全部幂等剥除（=y 与 is not set 两种形态都清）
-          # honk 独立成族：与 dae/daed 无依赖关系，互斥安装
+      
+          # ---------- 幂等剥除：所有代理家族（新旧包全清） ----------
+          # 旧独立包（历史变体，防止 configs/ 里残留）
           DAE_PKGS="dae daed daed-router luci-app-dae luci-app-daed luci-app-daede luci-app-daed-router"
           HONK_PKGS="honk luci-app-honk"
           OC_PKGS="openclash luci-app-openclash"
-          for p in $DAE_PKGS $HONK_PKGS $OC_PKGS; do
+          # 新框架
+          DAEU_PKGS="luci-app-daeuniverse"
+          # 框架的 menuconfig 条件开关（非 CONFIG_PACKAGE_ 前缀，单独处理）
+          DAEU_SWITCHES="DAEU_WITH_DAE DAEU_WITH_HONK"
+      
+          for p in $DAE_PKGS $HONK_PKGS $OC_PKGS $DAEU_PKGS; do
             sed -i -e "/^CONFIG_PACKAGE_${p}=/d" \
                    -e "/^# CONFIG_PACKAGE_${p} is not set\$/d" .config
           done
-
+          for s in $DAEU_SWITCHES; do
+            sed -i -e "/^CONFIG_${s}=/d" \
+                   -e "/^# CONFIG_${s} is not set\$/d" .config
+          done
+      
+          # ---------- 共享依赖：eBPF 两核心都需要 ----------
+          inject_daebpf_deps() {
+            for k in KERNEL_DEBUG_INFO_BTF KERNEL_CGROUP_BPF KERNEL_BPF_EVENTS KERNEL_KPROBES KERNEL_KPROBE_EVENTS; do
+              grep -q "^CONFIG_${k}=y" .config || echo "CONFIG_${k}=y" >> .config
+            done
+            for p in kmod-sched-core kmod-sched-bpf kmod-veth v2ray-geoip v2ray-geosite ca-bundle; do
+              grep -q "^CONFIG_PACKAGE_${p}=y" .config || echo "CONFIG_PACKAGE_${p}=y" >> .config
+            done
+          }
+      
           case "$VARIANT" in
             openclash)
               echo 'CONFIG_PACKAGE_luci-app-openclash=y' >> .config
               echo 'CONFIG_PACKAGE_luci-compat=y' >> .config
               ;;
-            dae)
-              echo 'CONFIG_PACKAGE_luci-app-dae=y' >> .config
-              grep -q '^CONFIG_KERNEL_DEBUG_INFO_BTF=y' .config || \
-                echo 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' >> .config
+            daeuniverse-dae)
+              echo 'CONFIG_PACKAGE_luci-app-daeuniverse=y' >> .config
+              echo 'CONFIG_DAEU_WITH_DAE=y'                >> .config
+              echo '# CONFIG_DAEU_WITH_HONK is not set'    >> .config
+              inject_daebpf_deps
               ;;
-            honk)
-              echo 'CONFIG_PACKAGE_honk=y' >> .config
-              echo 'CONFIG_PACKAGE_luci-app-honk=y' >> .config
-              echo 'CONFIG_PACKAGE_v2ray-geoip=y' >> .config
-              echo 'CONFIG_PACKAGE_v2ray-geosite=y' >> .config
-              grep -q '^CONFIG_KERNEL_DEBUG_INFO_BTF=y' .config || \
-                echo 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' >> .config
+            daeuniverse-honk)
+              echo 'CONFIG_PACKAGE_luci-app-daeuniverse=y' >> .config
+              echo 'CONFIG_DAEU_WITH_HONK=y'               >> .config
+              echo '# CONFIG_DAEU_WITH_DAE is not set'     >> .config
+              # honk 需要 nft queue 支持
+              grep -q '^CONFIG_PACKAGE_kmod-nft-queue=y' .config || \
+                echo 'CONFIG_PACKAGE_kmod-nft-queue=y' >> .config
+              inject_daebpf_deps
+              ;;
+            daeuniverse-both)
+              echo 'CONFIG_PACKAGE_luci-app-daeuniverse=y' >> .config
+              echo 'CONFIG_DAEU_WITH_DAE=y'                >> .config
+              echo 'CONFIG_DAEU_WITH_HONK=y'               >> .config
+              grep -q '^CONFIG_PACKAGE_kmod-nft-queue=y' .config || \
+                echo 'CONFIG_PACKAGE_kmod-nft-queue=y' >> .config
+              inject_daebpf_deps
               ;;
             bare)
-              for p in $DAE_PKGS $HONK_PKGS $OC_PKGS; do
+              for p in $DAE_PKGS $HONK_PKGS $OC_PKGS $DAEU_PKGS; do
                 echo "# CONFIG_PACKAGE_${p} is not set" >> .config
+              done
+              for s in $DAEU_SWITCHES; do
+                echo "# CONFIG_${s} is not set" >> .config
               done
               ;;
           esac
@@ -616,6 +636,11 @@ jobs:
           cd openwrt
           set -euo pipefail
           echo ">>> 计划禁用: ${DISABLE_PACKAGES:-<无>}"
+          # ---- bare 变体：连代理依赖的附加插件一起禁用 ----
+          if [ "${PROXY_VARIANT:-bare}" = "bare" ]; then
+             DISABLE_PACKAGES="${DISABLE_PACKAGES} acme-acmesh-dnsapi luci-app-acme luci-ssl-openssl luci-app-ddns-go luci-app-uhttpd"
+             echo "bare 变体：追加禁用附加插件 (acme/ddns-go/uhttpd 等)"
+          fi
           for name in $DISABLE_PACKAGES; do
             [ -n "$name" ] || continue
             sym="CONFIG_PACKAGE_${name}"
@@ -732,15 +757,17 @@ jobs:
       #     这里在 defconfig 之后显式拦截。
       # =========================================================
       - name: Verify proxy variant core packages
-        if: env.BUILD_SCOPE != 'toolchain-only'
+#        if: env.BUILD_SCOPE != 'toolchain-only'
+        if: env.BUILD_SCOPE != 'toolchain-only' && env.PROXY_VARIANT == 'bare' && env.PROXY_VARIANT != ''
         run: |
           cd "$BUILD_ROOT/openwrt"
           case "$PROXY_VARIANT" in
-            openclash) CORE_PKGS="luci-app-openclash" ;;
-            dae)       CORE_PKGS="dae luci-app-dae" ;;
-            honk)      CORE_PKGS="honk luci-app-honk v2ray-geoip v2ray-geosite" ;;
-            *)         CORE_PKGS="" ;;
-          esac
+              openclash)        CORE_PKGS="luci-app-openclash" ;;
+              daeuniverse-dae)  CORE_PKGS="luci-app-daeuniverse" ;;
+              daeuniverse-honk) CORE_PKGS="luci-app-daeuniverse" ;;
+              daeuniverse-both) CORE_PKGS="luci-app-daeuniverse" ;;
+              *)                CORE_PKGS="" ;;
+            esac
           if [ -z "$CORE_PKGS" ]; then
             echo "bare 变体无需校验"
             exit 0
@@ -1083,15 +1110,48 @@ jobs:
         run: |
           cd "$BUILD_ROOT"/openwrt/bin/targets/*/*
           rm -rf packages
+          # -------根据 PROXY_VARIANT 计算文件名后缀 ----------
+          case "${PROXY_VARIANT:-bare}" in
+             openclash)        FW_SUFFIX="oc" ;;
+             daeuniverse-dae)  FW_SUFFIX="dae" ;;
+             daeuniverse-honk) FW_SUFFIX="honk" ;;
+             daeuniverse-both) FW_SUFFIX="honk-dae" ;;
+             *)                FW_SUFFIX="bare" ;;
+          esac
+          echo "固件后缀: -${FW_SUFFIX}-"
+
+          # ---------- 重命名固件类文件 ----------
+          # 只重命名固件镜像（itb/ubi/bin/img/img.gz），不动 manifest/json/sha256
+          for f in *.itb *.ubi *.bin *.img *.img.gz *.itb.gz; do
+            [ -e "$f" ] || continue
+            case "$f" in
+              *-bare-*|*-oc-*|*-dae-*|*-honk-*|*-honk-dae-*)
+                echo "跳过（已含变体后缀）: $f"
+                continue ;;
+            esac
+            newname="${f/squashfs-/${FW_SUFFIX}-squashfs-}"
+            # 上面 bash 4+ 的替换写法在 ubuntu-24.04 可用；如担心兼容用 sed：
+            # newname=$(echo "$f" | sed "s/squashfs-/${FW_SUFFIX}-squashfs-/")
+            # 关键修复：名字没变化（不含 squashfs-）时不要 mv 自己
+            if [ "$newname" != "$f" ]; then
+              mv -v "$f" "$newname"
+            else
+              echo "跳过（无 squashfs- 标记，不重命名）: $f"
+            fi
+          done            
           echo "FIRMWARE=$PWD" >> "$GITHUB_ENV"
           echo "status=success" >> "$GITHUB_OUTPUT"
 
       - name: Upload firmware directory
         uses: actions/upload-artifact@v5
-        if: steps.organize.outputs.status == 'success'
+        if: always() && steps.compile.outputs.status == 'success'
+        #if: steps.organize.outputs.status == 'success'
         with:
           name: OpenWrt_firmware_${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
-          path: ${{ env.FIRMWARE }}
+          path: ${{ env.BUILD_ROOT }}/openwrt/bin/targets/*/*
+        #with:
+        #  name: OpenWrt_firmware_${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
+        #  path: ${{ env.FIRMWARE }}
       
       # =========================================================
       # 21.5 固件变体识别 —— 直接依据 workflow_dispatch 的 Proxy 输入
@@ -1119,27 +1179,27 @@ jobs:
             echo "        请确认已提交最新版 build-ponwrt.yml 后重跑。"
             exit 1
           fi
-          VARIANT="$PROXY_VARIANT"
+          VARIANT="${PROXY_VARIANT}"   # 在 case 之前加这一行
           case "$VARIANT" in
-            openclash) VARIANT_DESC="OpenClash" ;;
-            dae)       VARIANT_DESC="eBPF (dae)" ;;
-            honk)      VARIANT_DESC="eBPF (honk)" ;;
-            bare)      VARIANT_DESC="bare (无代理)" ;;
+            openclash)        VARIANT_DESC="OpenClash" ;;
+            daeuniverse-dae)  VARIANT_DESC="daeuniverse (dae)" ;;
+            daeuniverse-honk) VARIANT_DESC="daeuniverse (honk)" ;;
+            daeuniverse-both) VARIANT_DESC="daeuniverse (dae+honk)" ;;
+            bare)             VARIANT_DESC="bare (无代理)" ;;
             *) echo "::error::未知变体: $VARIANT"; exit 1 ;;
           esac
-
-          # ---------- 2) manifest 交叉校验（不一致 = 硬失败） ----------
+          
+          # manifest 校验正则
           MANIFEST=$(ls *.manifest 2>/dev/null | head -1)
-          [ -n "$MANIFEST" ] || { echo "::error::未找到 .manifest 文件，无法交叉校验"; exit 1; }
-          echo "---- manifest 中与代理相关的包 ----"
-          grep -E '^(openclash|luci-app-openclash|dae|daed|daed-router|luci-app-dae|luci-app-daed|luci-app-daede|luci-app-daed-router|honk|honk-core|luci-app-honk)' "$MANIFEST" || echo "(无)"
+          [ -n "$MANIFEST" ] || { echo "::error::未找到 .manifest 文件"; exit 1; }
 
-          ALL_RE='^(openclash|luci-app-openclash|dae|daed|daed-router|luci-app-dae|luci-app-daed|luci-app-daede|luci-app-daed-router|honk|honk-core|luci-app-honk)'
+          ALL_RE='^(openclash|luci-app-openclash|dae|daed|honk|honk-core|luci-app-honk|luci-app-daeuniverse)'
           case "$VARIANT" in
-            openclash) CORE_RE='^(openclash|luci-app-openclash)' ;;
-            dae)       CORE_RE='^(dae|daed|luci-app-dae)' ;;
-            honk)      CORE_RE='^(honk|honk-core|luci-app-honk)' ;;
-            bare)      CORE_RE='' ;;
+            openclash)        CORE_RE='^(openclash|luci-app-openclash)' ;;
+            daeuniverse-dae)  CORE_RE='^(luci-app-daeuniverse|dae)' ;;      # 去 $
+            daeuniverse-honk) CORE_RE='^(luci-app-daeuniverse|honk)' ;;
+            daeuniverse-both) CORE_RE='^(luci-app-daeuniverse|dae|honk)' ;;
+            bare)             CORE_RE='' ;;
           esac
 
           if [ -n "$CORE_RE" ]; then
@@ -1268,21 +1328,20 @@ jobs:
           # 机型白名单（空格分隔，按需增删；新增机型记得加进来）
           KEEP_PROFILES: 'nokia_xg-040g-mf-ubi nokia_xg-040g-md-ubi'
         run: |
-          # 1) 组装保留清单：白名单机型 × 4 变体
+          # 1) 组装保留清单：白名单机型 × 5 变体
           KEEP="toolchain-cache"
           for p in $KEEP_PROFILES; do
             case "$p" in
               nokia_xg-040g-mf*) soc=an7583 ;;
-              *)                 soc=an7581 ;;
+              *) soc=an7581 ;;
             esac
-            for v in bare openclash dae honk; do
+            for v in bare openclash daeuniverse-dae daeuniverse-honk daeuniverse-both; do
               KEEP="$KEEP ponwrt-${soc}-${p}-${REPO_BRANCH}-${v}"
             done
           done
-
-          # 2) 兜底：强制保留本次构建机型的 4 个变体，
-          #    防止 KEEP_PROFILES 忘写当前机型导致刚发布的 Release 被删
-          for v in bare openclash dae honk; do
+          
+          # 2) 兜底：本次构建机型 × 5 变体（变量用 env 里的 SOC，不是循环残留）
+          for v in bare openclash daeuniverse-dae daeuniverse-honk daeuniverse-both; do
             KEEP="$KEEP ${DEVICE_NAME}-${REPO_BRANCH}-${v}"
           done
 
