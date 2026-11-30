@@ -795,7 +795,7 @@ jobs:
       # =========================================================
       - name: Verify proxy variant core packages
 #        if: env.BUILD_SCOPE != 'toolchain-only'
-        if: env.BUILD_SCOPE != 'toolchain-only' && env.PROXY_VARIANT == 'bare' && env.PROXY_VARIANT != ''
+        if: env.BUILD_SCOPE != 'toolchain-only' && env.PROXY_VARIANT != 'bare' && env.PROXY_VARIANT != ''
         run: |
           cd "$BUILD_ROOT/openwrt"
           case "$PROXY_VARIANT" in
@@ -1244,9 +1244,11 @@ jobs:
               echo "::error::proxy 输入为 $VARIANT，但 manifest 中找不到其核心包——固件里实际没装上该变体！"
               echo "        常见原因: diy-part1.sh 未拉取该变体的 feed/源，或依赖缺失被 buildroot 丢弃。"
               echo "        按要求不发布错误变体，终止。修复 diy-part1.sh 后重跑。"
+              exit 1
             }
           elif grep -Eq "$ALL_RE" "$MANIFEST"; then
             echo "::error::proxy 输入为空 (bare)，但固件中检测到代理包，与输入不一致，终止。"
+            exit 1
           fi
           echo "判定结果: $VARIANT ($VARIANT_DESC)  [来源: proxy 输入 = '${{ github.event.inputs.proxy }}']"
           echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
