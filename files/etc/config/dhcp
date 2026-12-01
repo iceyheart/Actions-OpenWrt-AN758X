@@ -22,7 +22,7 @@ config dnsmasq
 	option ednspacket_max '1232'
 	option filter_aaaa '0'
 	option filter_a '0'
-    option confdir '/etc/dnsmasq.d'
+    #option confdir '/etc/dnsmasq.d'
 
 config dhcp 'lan'
 	option interface 'lan'
