@@ -193,14 +193,11 @@ endgroup
 # ------------------------------------------------------------------
 HONK_DIR="$PKG_DIR/honk"
 HONK_OUT="$HONK_DIR/files/honk-core.bin"
-if [ -s "$HONK_OUT" ]; then
-  log "  ↷ honk-core.bin 已存在，跳过预放"
-else
-  group "预放 honk-core.bin（自动获取最新版，免 zig 工具链）"
-  HONK_REL_JSON=$(curl -fsSL --retry 3 "https://api.github.com/repos/daeuniverse/honk/releases?per_page=5")
-  [ -n "$HONK_REL_JSON" ] || die "无法获取 daeuniverse/honk 的 GitHub Releases 列表"
+group "预放 honk-core.bin（自动获取最新版，免 zig 工具链）"
+HONK_REL_JSON=$(curl -fsSL --retry 3 "https://api.github.com/repos/daeuniverse/honk/releases?per_page=5")
+[ -n "$HONK_REL_JSON" ] || die "无法获取 daeuniverse/honk 的 GitHub Releases 列表"
 
-  read -r HONK_TAG HONK_URL HONK_SHA256 <<EOF
+IFS=' ' read -r HONK_TAG HONK_URL HONK_SHA256 <<EOF
 $(python3 -c '
 import json, sys
 
@@ -241,6 +238,7 @@ EOF
   tar -xzf /tmp/honk-core.tar.gz -C /tmp/honkpkg
   core="$(find /tmp/honkpkg -type f -name honk-core -print -quit)"
   [ -n "$core" ] || die "tarball 内未找到 honk-core，release 结构可能已变"
+  rm -f "$HONK_OUT"
   mkdir -p "$HONK_DIR/files"
   cp "$core" "$HONK_OUT"
   chmod +x "$HONK_OUT"
@@ -252,6 +250,33 @@ EOF
   fi
 
   log "  ✅ 已预放 honk-core.bin ($HONK_TAG, $(du -h "$HONK_OUT" | cut -f1))"
+  endgroup
+
+# ------------------------------------------------------------------
+# 自动同步 daeuniverse/dae 最新 Release 版本号到 dae/Makefile
+# ------------------------------------------------------------------
+DAE_DIR="$PKG_DIR/dae"
+if [ -f "$DAE_DIR/Makefile" ]; then
+  group "更新 dae/Makefile 至官方最新 Release"
+  DAE_REL_JSON=$(curl -fsSL --retry 3 "https://api.github.com/repos/daeuniverse/dae/releases?per_page=5")
+  DAE_TAG=$(python3 -c '
+import json, sys
+for rel in json.loads(sys.stdin.read()):
+    if not rel.get("draft"):
+        print(rel.get("tag_name", ""))
+        break
+' <<< "$DAE_REL_JSON")
+
+  if [ -n "$DAE_TAG" ]; then
+    DAE_VER="${DAE_TAG#v}"
+    OLD_VER=$(grep -E '^PKG_VERSION:=' "$DAE_DIR/Makefile" | cut -d'=' -f2)
+    sed -i -E "s|^PKG_VERSION:=.*|PKG_VERSION:=${DAE_VER}|" "$DAE_DIR/Makefile"
+    sed -i -E "s|^PKG_HASH:=.*|PKG_HASH:=skip|" "$DAE_DIR/Makefile"
+    sed -i -E "s|^PKG_MIRROR_HASH:=.*|PKG_MIRROR_HASH:=skip|" "$DAE_DIR/Makefile"
+    log "  ✅ dae/Makefile 版本已更新: ${OLD_VER:-未知} → ${DAE_VER}"
+  else
+    log "  ⚠️ 未能获取 dae 最新版本，保留 Makefile 默认版本"
+  fi
   endgroup
 fi
 
