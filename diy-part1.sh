@@ -193,92 +193,38 @@ endgroup
 # ------------------------------------------------------------------
 HONK_DIR="$PKG_DIR/honk"
 HONK_OUT="$HONK_DIR/files/honk-core.bin"
-group "预放 honk-core.bin（自动获取最新版，免 zig 工具链）"
-HONK_REL_JSON=$(curl -fsSL --retry 3 "https://api.github.com/repos/daeuniverse/honk/releases?per_page=5")
-[ -n "$HONK_REL_JSON" ] || die "无法获取 daeuniverse/honk 的 GitHub Releases 列表"
-
-IFS=' ' read -r HONK_TAG HONK_URL HONK_SHA256 <<EOF
-$(python3 -c '
-import json, sys
-
-releases = json.loads(sys.stdin.read())
-for rel in releases:
-    if rel.get("draft"):
-        continue
-    tag = rel.get("tag_name", "")
-    # 优先匹配 stock-native-api，若未来改名则回退匹配任意 aarch64-unknown-linux-musl 的 tar.gz
-    assets = [a for a in rel.get("assets", []) if "aarch64-unknown-linux-musl" in a["name"] and a["name"].endswith(".tar.gz")]
-    if not assets:
-        continue
-    preferred = [a for a in assets if "stock-native-api" in a["name"]]
-    target = preferred[0] if preferred else assets[0]
-    digest = target.get("digest") or ""
-    sha = digest.split(":", 1)[1] if digest.startswith("sha256:") else ""
-    print(f"{tag} {target[\"browser_download_url\"]} {sha}")
-    break
-' <<< "$HONK_REL_JSON")
-EOF
-
-  [ -n "$HONK_URL" ] || die "未在最新 Release 中找到适配 aarch64-unknown-linux-musl 的 honk-core 压缩包"
-  log "  ↓ 匹配到最新版本: $HONK_TAG"
-
-  curl -fsSL --retry 3 -o /tmp/honk-core.tar.gz "$HONK_URL"
-
-  # 优先使用 GitHub API 自带的 digest 校验；若无 digest 则尝试下载同名 .sha256 文件校验
-  if [ -n "$HONK_SHA256" ]; then
-    echo "$HONK_SHA256  /tmp/honk-core.tar.gz" | sha256sum -c -
-  elif curl -fsSL --retry 3 -o /tmp/honk-core.tar.gz.sha256 "${HONK_URL}.sha256"; then
-    EXPECTED_SHA=$(awk '{print $1}' /tmp/honk-core.tar.gz.sha256)
-    echo "$EXPECTED_SHA  /tmp/honk-core.tar.gz" | sha256sum -c -
-  else
-    log "  ⚠️ 当前 Release 未提供 SHA256 摘要，跳过哈希校验"
-  fi
-
+if [ -s "$HONK_OUT" ]; then
+  log "  ↷ honk-core.bin 已存在，跳过预放"
+else
+  group "预放 honk-core.bin（免 zig 工具链）"
+  curl -fsSL --retry 3 -o /tmp/honk-core.tar.gz \
+    "https://github.com/daeuniverse/honk/releases/download/v0.1.0-beta.7/honk-core-v0.1.0-beta.7-aarch64-unknown-linux-musl-stock-native-api.tar.gz"
+  echo "ca14eb70689aa14c2928e1d7b73454b35005bc2f9581695e2062e3f0c4b5b4ef  /tmp/honk-core.tar.gz" | sha256sum -c -
   rm -rf /tmp/honkpkg && mkdir -p /tmp/honkpkg
   tar -xzf /tmp/honk-core.tar.gz -C /tmp/honkpkg
   core="$(find /tmp/honkpkg -type f -name honk-core -print -quit)"
   [ -n "$core" ] || die "tarball 内未找到 honk-core，release 结构可能已变"
-  rm -f "$HONK_OUT"
   mkdir -p "$HONK_DIR/files"
   cp "$core" "$HONK_OUT"
-  chmod +x "$HONK_OUT"
-
-  # 同步更新 honk/Makefile 中的 PKG_VERSION，确保打包出来的软件包版本号与内核一致
-  if [ -f "$HONK_DIR/Makefile" ]; then
-    CLEAN_VER="${HONK_TAG#v}"
-    sed -i -E "s|^PKG_VERSION:=.*|PKG_VERSION:=${CLEAN_VER}|" "$HONK_DIR/Makefile"
-  fi
-
-  log "  ✅ 已预放 honk-core.bin ($HONK_TAG, $(du -h "$HONK_OUT" | cut -f1))"
-  endgroup
-
-# ------------------------------------------------------------------
-# 自动同步 daeuniverse/dae 最新 Release 版本号到 dae/Makefile
-# ------------------------------------------------------------------
-DAE_DIR="$PKG_DIR/dae"
-if [ -f "$DAE_DIR/Makefile" ]; then
-  group "更新 dae/Makefile 至官方最新 Release"
-  DAE_REL_JSON=$(curl -fsSL --retry 3 "https://api.github.com/repos/daeuniverse/dae/releases?per_page=5")
-  DAE_TAG=$(python3 -c '
-import json, sys
-for rel in json.loads(sys.stdin.read()):
-    if not rel.get("draft"):
-        print(rel.get("tag_name", ""))
-        break
-' <<< "$DAE_REL_JSON")
-
-  if [ -n "$DAE_TAG" ]; then
-    DAE_VER="${DAE_TAG#v}"
-    OLD_VER=$(grep -E '^PKG_VERSION:=' "$DAE_DIR/Makefile" | cut -d'=' -f2)
-    sed -i -E "s|^PKG_VERSION:=.*|PKG_VERSION:=${DAE_VER}|" "$DAE_DIR/Makefile"
-    sed -i -E "s|^PKG_HASH:=.*|PKG_HASH:=skip|" "$DAE_DIR/Makefile"
-    sed -i -E "s|^PKG_MIRROR_HASH:=.*|PKG_MIRROR_HASH:=skip|" "$DAE_DIR/Makefile"
-    log "  ✅ dae/Makefile 版本已更新: ${OLD_VER:-未知} → ${DAE_VER}"
-  else
-    log "  ⚠️ 未能获取 dae 最新版本，保留 Makefile 默认版本"
-  fi
+  log "  ✅ 已预放 honk-core.bin ($(du -h "$HONK_OUT" | cut -f1))"
   endgroup
 fi
+
+# ------------------------------------------------------------------
+# 手动指定 dae 版本号（修改 DAE_VER 即可切换版本，无需调 GitHub API）
+# ------------------------------------------------------------------
+DAE_VER="2.1.3"   # <-- 这里填入你要指定的 dae 版本号（不带 v 前缀，如 1.0.0）
+DAE_DIR="$PKG_DIR/dae"
+if [ -f "$DAE_DIR/Makefile" ]; then
+  group "指定 dae 版本为 v${DAE_VER}"
+  OLD_VER=$(grep -E '^PKG_VERSION:=' "$DAE_DIR/Makefile" | cut -d'=' -f2)
+  sed -i -E "s|^PKG_VERSION:=.*|PKG_VERSION:=${DAE_VER}|" "$DAE_DIR/Makefile"
+  sed -i -E "s|^PKG_HASH:=.*|PKG_HASH:=skip|" "$DAE_DIR/Makefile"
+  sed -i -E "s|^PKG_MIRROR_HASH:=.*|PKG_MIRROR_HASH:=skip|" "$DAE_DIR/Makefile"
+  log "  ✅ dae/Makefile 版本已锁定: ${OLD_VER:-未知} → ${DAE_VER}"
+  endgroup
+fi
+
 
 # ------------------------------------------------------------------
 # PKG_HASH 大写 SKIP 占位改为小写 skip（scripts/download.pl 只识别小写）。
