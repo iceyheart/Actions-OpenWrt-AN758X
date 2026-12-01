@@ -669,7 +669,18 @@ jobs:
               ;;
           esac
           echo "✅ 代理变体注入完成: $VARIANT"
-    
+          
+          if [ "$VARIANT" = "daeuniverse-dae" ] || [ "$VARIANT" = "daeuniverse-both" ]; then
+            DAE_VER="2.1.3"
+            curl -fsSL --retry 3 -o /tmp/dae.zip \
+              "https://github.com/daeuniverse/dae/releases/download/v${DAE_VER}/dae-linux-arm64.zip"
+            rm -rf /tmp/daepkg && mkdir -p /tmp/daepkg files/usr/bin
+            unzip -oq /tmp/dae.zip -d /tmp/daepkg
+            cp /tmp/daepkg/dae-linux-arm64 files/usr/bin/dae
+            chmod +x files/usr/bin/dae
+            rm -rf /tmp/dae.zip /tmp/daepkg
+            echo "✅ 已预放 dae ${DAE_VER} 到 files/usr/bin/dae"
+          fi    
       # =========================================================
       # 8.7 动态禁用不需要的软件包
       #      用法1：改 env.DISABLE_PACKAGES 默认值
