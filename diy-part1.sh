@@ -211,22 +211,6 @@ else
 fi
 
 # ------------------------------------------------------------------
-# 手动指定 dae 版本号（修改 DAE_VER 即可切换版本，无需调 GitHub API）
-# ------------------------------------------------------------------
-DAE_VER="2.1.3"   # <-- 这里填入你要指定的 dae 版本号（不带 v 前缀，如 1.0.0）
-DAE_DIR="$PKG_DIR/dae"
-if [ -f "$DAE_DIR/Makefile" ]; then
-  group "指定 dae 版本为 v${DAE_VER}"
-  OLD_VER=$(grep -E '^PKG_VERSION:=' "$DAE_DIR/Makefile" | cut -d'=' -f2)
-  sed -i -E "s|^PKG_VERSION:=.*|PKG_VERSION:=${DAE_VER}|" "$DAE_DIR/Makefile"
-  sed -i -E "s|^PKG_HASH:=.*|PKG_HASH:=skip|" "$DAE_DIR/Makefile"
-  sed -i -E "s|^PKG_MIRROR_HASH:=.*|PKG_MIRROR_HASH:=skip|" "$DAE_DIR/Makefile"
-  log "  ✅ dae/Makefile 版本已锁定: ${OLD_VER:-未知} → ${DAE_VER}"
-  endgroup
-fi
-
-
-# ------------------------------------------------------------------
 # PKG_HASH 大写 SKIP 占位改为小写 skip（scripts/download.pl 只识别小写）。
 # 大写 SKIP 会触发 "Cannot find appropriate hash command ..."。
 # 只匹配纯占位行，不会误伤真实哈希。
