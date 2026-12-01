@@ -45,12 +45,12 @@ config route
 config route
 	option target '198.18.0.0/16'
 	option gateway '10.0.0.10'
-
+    option disabled '1'
 config route
 	option target '91.108.0.0/16'
 	option gateway '10.0.0.10'
-
+    option disabled '1'
 config route
 	option target '149.154.0.0/16'
 	option gateway '10.0.0.10'
-
+    option disabled '1'
