@@ -499,9 +499,11 @@ jobs:
           [ -d files/etc/init.d ] && chmod +x files/etc/init.d/* 2>/dev/null || true
           [ -d files/etc/uci-defaults ] && chmod +x files/etc/uci-defaults/* 2>/dev/null || true
 
-          # 5) 拷贝gfwlist.dat文件
+          # 5) 拷贝gfwlist文件
           mkdir -p "$BUILD_ROOT/openwrt/files/usr/share/v2ray"
           curl -fsSL --retry 3 -o "$BUILD_ROOT/openwrt/files/usr/share/v2ray/gfwlist.dat" "https://github.com/iceyheart/chnroute-gfwlist/raw/refs/heads/master/gfwlist.dat" && chmod 644 "$BUILD_ROOT/openwrt/files/usr/share/v2ray/"*.dat
+          mkdir -p "$BUILD_ROOT/openwrt/files/etc/dnsmasq.d"
+          curl -fsSL --retry 3 -o "$BUILD_ROOT/openwrt/files/etc/dnsmasq.d/gfwlist.conf" "https://github.com/iceyheart/chnroute-gfwlist/raw/refs/heads/master/gfwlist.conf" && chmod 644 "$BUILD_ROOT/openwrt/files/etc/dnsmasq.d/"*.conf
 
           # 6) 打印最终注入的文件清单，便于在 Actions 日志中核对
           if [ -d files/etc ] && [ -n "$(ls -A files/etc 2>/dev/null)" ]; then
