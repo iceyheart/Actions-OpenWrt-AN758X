@@ -83,7 +83,7 @@ on:
       proxy:
         description: '代理插件变体 (openclash / dae / 留空=都不装)'
         required: false
-        default: ''
+        default: 'daeuniverse-both'
         type: choice
         options:
           - ''
