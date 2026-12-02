@@ -238,6 +238,21 @@ rm -rf feeds/luci/applications/luci-app-openclash
 git clone --depth=1 -b dev https://github.com/vernesong/OpenClash.git \
           feeds/luci/applications/luci-app-openclash
 
+group "替换默认主题为 luci-theme-fluent"
+# 1) 提取 luci-theme-fluent 到 package/custom/
+rm -rf /tmp/luci-theme-fluent "$PKG_DIR/luci-theme-fluent"
+git clone --depth=1 https://github.com/LazuliKao/luci-theme-fluent.git /tmp/luci-theme-fluent
+cp -a /tmp/luci-theme-fluent/package/luci-theme-fluent "$PKG_DIR/luci-theme-fluent"
+cp -a /tmp/luci-theme-fluent/package/luci-mod-fluentdashboard "$PKG_DIR/luci-mod-fluentdashboard"
+rm -rf /tmp/luci-theme-fluent
+log "  ✅ 已提取 luci-theme-fluent"
+
+# 2) 打印上游源码中所有引用 luci-theme-vantage 的位置，并统一替换为 luci-theme-fluent
+log "  🔍 检索上游源码中的 vantage 引用："
+grep -rn "luci-theme-vantage" feeds/ package/ target/ include/ 2>/dev/null || log "    (未在常见目录搜到直接引用)"
+grep -rl "luci-theme-vantage" feeds/ package/ target/ include/ 2>/dev/null | xargs -r sed -i 's/luci-theme-vantage/luci-theme-fluent/g'
+endgroup
+
 group "重建包索引"
 # 必须连 stamp 一起删：prepare-tmpinfo 有 scan_unchanged 优化，
 # stamp 不删的话索引不会真正重建
