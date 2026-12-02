@@ -1231,40 +1231,40 @@ jobs:
             echo "        请确认已提交最新版 build-ponwrt.yml 后重跑。"
             exit 1
           fi
-          VARIANT="${PROXY_VARIANT}"   # 在 case 之前加这一行
+          VARIANT="${PROXY_VARIANT}"
           case "$VARIANT" in
-            openclash)        VARIANT_DESC="OpenClash" ;;
-            daeuniverse-dae)  VARIANT_DESC="daeuniverse (dae)" ;;
-            daeuniverse-honk) VARIANT_DESC="daeuniverse (honk)" ;;
-            daeuniverse-both) VARIANT_DESC="daeuniverse (dae+honk)" ;;
-            bare)             VARIANT_DESC="bare (无代理)" ;;
+            daeuniverse-nikki) VARIANT_DESC="daeuniverse (dae+honk) + Nikki" ;;
+            bare)              VARIANT_DESC="bare (无代理)" ;;
             *) echo "::error::未知变体: $VARIANT"; exit 1 ;;
           esac
-          
+
           # manifest 校验正则
           MANIFEST=$(ls *.manifest 2>/dev/null | head -1)
           [ -n "$MANIFEST" ] || { echo "::error::未找到 .manifest 文件"; exit 1; }
 
-          ALL_RE='^(openclash|luci-app-openclash|dae|daed|honk|honk-core|luci-app-honk|luci-app-daeuniverse)'
+          ALL_RE='^(openclash|luci-app-openclash|nikki|luci-app-nikki|mihomo|mihomo-meta|mihomo-alpha|dae|daed|honk|honk-core|luci-app-honk|luci-app-daeuniverse)([[:space:]]|$)'
+
           case "$VARIANT" in
-            openclash)        CORE_RE='^(openclash|luci-app-openclash)' ;;
-            daeuniverse-dae)  CORE_RE='^(luci-app-daeuniverse|dae)' ;;      # 去 $
-            daeuniverse-honk) CORE_RE='^(luci-app-daeuniverse|honk)' ;;
-            daeuniverse-both) CORE_RE='^(luci-app-daeuniverse|dae|honk)' ;;
-            bare)             CORE_RE='' ;;
+            daeuniverse-nikki)
+              MISSING=""
+              for req in luci-app-daeuniverse luci-app-nikki nikki; do
+                grep -Eq "^${req}([[:space:]]|\$)" "$MANIFEST" || MISSING="$MISSING $req"
+              done
+              if [ -n "$MISSING" ]; then
+                echo "::error::proxy 输入为 $VARIANT，但 manifest 中缺少核心包:${MISSING}"
+                echo "        常见原因: diy-part1.sh 未拉取对应 feed/源，或依赖缺失被 buildroot 丢弃。"
+                echo "        按要求不发布错误变体，终止。修复 diy-part1.sh 后重跑。"
+                exit 1
+              fi
+              ;;
+            bare)
+              if grep -Eq "$ALL_RE" "$MANIFEST"; then
+                echo "::error::proxy 输入为空 (bare)，但固件中检测到代理包，与输入不一致，终止。"
+                exit 1
+              fi
+              ;;
           esac
 
-          if [ -n "$CORE_RE" ]; then
-            grep -Eq "$CORE_RE" "$MANIFEST" || {
-              echo "::error::proxy 输入为 $VARIANT，但 manifest 中找不到其核心包——固件里实际没装上该变体！"
-              echo "        常见原因: diy-part1.sh 未拉取该变体的 feed/源，或依赖缺失被 buildroot 丢弃。"
-              echo "        按要求不发布错误变体，终止。修复 diy-part1.sh 后重跑。"
-              exit 1
-            }
-          elif grep -Eq "$ALL_RE" "$MANIFEST"; then
-            echo "::error::proxy 输入为空 (bare)，但固件中检测到代理包，与输入不一致，终止。"
-            exit 1
-          fi
           echo "判定结果: $VARIANT ($VARIANT_DESC)  [来源: proxy 输入 = '${{ github.event.inputs.proxy }}']"
           echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
           echo "variant_desc=$VARIANT_DESC" >> "$GITHUB_OUTPUT"
@@ -1316,7 +1316,7 @@ jobs:
             echo '~~~'
             echo ""
             echo "---"
-            echo "> 变体由本次构建的 proxy 输入决定，共 4 档：留空=bare / openclash / dae / honk。"
+            echo "> 变体由本次构建的 proxy 输入决定，共 2 档：留空=bare / daeuniverse-nikki"
             echo "> 同一 (机型 + 分支 + 变体) 每次编译直接覆盖旧固件，tag 恒定，不新建 Release。"
             echo "> 安装前请用 AN758x-Stock2UBI 备份原厂 flash，刷机后恢复 PON/校准数据。"
           } >> release.txt
@@ -1380,22 +1380,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # 机型白名单（空格分隔，按需增删；新增机型记得加进来）
-          KEEP_PROFILES: 'nokia_xg-040g-mf-ubi nokia_xg-040g-md-ubi'
+          KEEP_PROFILES: 'nokia_xg-040g-mf-ubi nokia_xg-040g-md-ubi h3c_hm2004-du'
         run: |
-          # 1) 组装保留清单：白名单机型 × 5 变体
+          # 1) 组装保留清单：白名单机型 × 2 变体
           KEEP="toolchain-cache"
           for p in $KEEP_PROFILES; do
             case "$p" in
               nokia_xg-040g-mf*) soc=an7583 ;;
               *) soc=an7581 ;;
             esac
-            for v in bare openclash daeuniverse-dae daeuniverse-honk daeuniverse-both; do
+            for v in bare daeuniverse-nikki; do
               KEEP="$KEEP ponwrt-${soc}-${p}-${REPO_BRANCH}-${v}"
             done
           done
           
-          # 2) 兜底：本次构建机型 × 5 变体（变量用 env 里的 SOC，不是循环残留）
-          for v in bare openclash daeuniverse-dae daeuniverse-honk daeuniverse-both; do
+          # 2) 兜底：本次构建机型 × 2 变体（变量用 env 里的 SOC，不是循环残留）
+          for v in bare daeuniverse-nikki; do
             KEEP="$KEEP ${DEVICE_NAME}-${REPO_BRANCH}-${v}"
           done
 
