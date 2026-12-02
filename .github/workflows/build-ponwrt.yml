@@ -842,9 +842,17 @@ jobs:
           done
           if [ -n "$MISS" ]; then
             echo "::error::以下变体核心包在 defconfig 后缺失:$MISS"
-            echo "        可能原因: diy-part1.sh 未拉取该变体所在的 feed"
+            echo "=== 1. .config 实际状态 ==="
+            grep -E 'luci-app-daeuniverse|DAEU_WITH_|PACKAGE_dae=|PACKAGE_honk=' .config || echo "(无匹配)"
+            echo "=== 2. tmp/.config-package.in 定义 ==="
+            awk '/^config PACKAGE_luci-app-daeuniverse$/,/^$/' tmp/.config-package.in || echo "(无定义)"
+            echo "=== 3. tmp/.packageinfo 依赖 ==="
+            awk '/^Package: (luci-app-daeuniverse|dae|honk)$/,/^$/' tmp/.packageinfo | grep -E '^(Package|Depends|Source-Makefile):' || true
+            echo "=== 4. 同名 Makefile 分布 ==="
+            find package/ feeds/ -maxdepth 4 -name Makefile 2>/dev/null | grep -E '/(dae|honk|luci-app-daeuniverse)/Makefile$' || true
             exit 1
           fi
+
           echo "✅ 代理变体核心包校验通过: $CORE_PKGS"
 
       # =========================================================
@@ -882,14 +890,8 @@ jobs:
             fi
           done
           if [ -n "$MISS" ]; then
-                 echo "::error::以下变体核心包在 defconfig 后缺失:$MISS"
-                 echo "--- 1) .config 中相关行的实际状态 ---"
-                 grep -E 'luci-app-daeuniverse|DAEU_WITH_|PACKAGE_dae=|PACKAGE_honk=' .config || echo "(无匹配)"
-                 echo "--- 2) tmp/.config-package.in 中的定义与 depends on ---"
-                 awk '/^config PACKAGE_luci-app-daeuniverse$/,/^$/' tmp/.config-package.in || echo "(无定义)"
-                 echo "--- 3) 检查是否仍有重名 Makefile ---"
-                 find package/ feeds/ -maxdepth 4 -name Makefile 2>/dev/null | grep -E '/(dae|honk|luci-app-daeuniverse)/Makefile$' || true
-                 exit 1
+            echo "::error::工具链源码缺失:$MISS 请检查网络或 dl 缓存"
+            exit 1
           fi
           echo "✅ 工具链源码校验通过"
 
