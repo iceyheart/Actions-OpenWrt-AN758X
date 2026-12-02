@@ -81,13 +81,13 @@ on:
           - nokia_xg-040g-mf-ubi
           - all
       proxy:
-        description: '代理插件变体 (openclash / dae / 留空=都不装)'
+        description: '代理插件变体 (留空=都不装)'
         required: false
         default: 'daeuniverse-both'
         type: choice
         options:
           - ''
-          - openclash
+          - nikki
           - daeuniverse-both   # 新框架，双核心
           - daeuniverse-dae    # 新框架，仅 dae
           - daeuniverse-honk   # 新框架，仅 honk
@@ -600,12 +600,12 @@ jobs:
       
           PROXY=$(printf '%s' "$PROXY_RAW" | tr '[:upper:]' '[:lower:]' | xargs)
           case "$PROXY" in
-            openclash)        VARIANT="openclash"        ;;
+            nikki)        VARIANT="nikki"        ;;
             daeuniverse-dae)  VARIANT="daeuniverse-dae"  ;;
             daeuniverse-honk) VARIANT="daeuniverse-honk" ;;
             daeuniverse-both) VARIANT="daeuniverse-both" ;;
             "")               VARIANT="bare"             ;;
-            *) echo "::error::proxy 只支持 openclash / daeuniverse-dae / daeuniverse-honk / daeuniverse-both / 留空，收到: '$PROXY_RAW'"; exit 1 ;;
+            *) echo "::error::proxy 只支持 nikki / daeuniverse-dae / daeuniverse-honk / daeuniverse-both / 留空，收到: '$PROXY_RAW'"; exit 1 ;;
           esac
           echo "PROXY_VARIANT=$VARIANT" >> "$GITHUB_ENV"
       
@@ -614,12 +614,13 @@ jobs:
           DAE_PKGS="dae daed daed-router luci-app-dae luci-app-daed luci-app-daede luci-app-daed-router"
           HONK_PKGS="honk luci-app-honk"
           OC_PKGS="openclash luci-app-openclash"
+          NIKKI_PKGS="nikki luci-app-nikki luci-i18n-nikki-zh-cn mihomo mihomo-meta mihomo-alpha"          
           # 新框架
           DAEU_PKGS="luci-app-daeuniverse"
           # 框架的 menuconfig 条件开关（非 CONFIG_PACKAGE_ 前缀，单独处理）
           DAEU_SWITCHES="DAEU_WITH_DAE DAEU_WITH_HONK"
       
-          for p in $DAE_PKGS $HONK_PKGS $OC_PKGS $DAEU_PKGS; do
+          for p in $DAE_PKGS $HONK_PKGS $OC_PKGS $NIKKI_PKGS $DAEU_PKGS; do
             sed -i -e "/^CONFIG_PACKAGE_${p}=/d" \
                    -e "/^# CONFIG_PACKAGE_${p} is not set\$/d" .config
           done
@@ -639,9 +640,9 @@ jobs:
           }
       
           case "$VARIANT" in
-            openclash)
-              echo 'CONFIG_PACKAGE_luci-app-openclash=y' >> .config
-              echo 'CONFIG_PACKAGE_luci-compat=y' >> .config
+            nikki)
+              echo 'CONFIG_PACKAGE_luci-app-nikki=y' >> .config
+              echo 'CONFIG_PACKAGE_luci-i18n-nikki-zh-cn=y' >> .config
               ;;
             daeuniverse-dae)
               echo 'CONFIG_PACKAGE_luci-app-daeuniverse=y' >> .config
@@ -828,7 +829,7 @@ jobs:
         run: |
           cd "$BUILD_ROOT/openwrt"
           case "$PROXY_VARIANT" in
-              openclash)        CORE_PKGS="luci-app-openclash" ;;
+              nikki)            CORE_PKGS="luci-app-nikki nikki" ;;
               daeuniverse-dae)  CORE_PKGS="luci-app-daeuniverse" ;;
               daeuniverse-honk) CORE_PKGS="luci-app-daeuniverse" ;;
               daeuniverse-both) CORE_PKGS="luci-app-daeuniverse" ;;
