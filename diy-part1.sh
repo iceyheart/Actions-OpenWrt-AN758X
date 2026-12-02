@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ================================================================
-# diy-part1.sh —— 拉取可选插件到 package/custom，注册为本地 feed 并校验索引
+# diy-part1.sh —— 拉取可选插件到 package/custom 并校验索引
 #
 # 运行目录：ponwrt 源码根目录（feeds 安装之后、加载 .config 之前）
 # 用法：把需要的插件开关改成 true，再到 configs/<机型>.config 里
@@ -132,46 +132,23 @@ fi
 
 (( ${#FAILED_PKGS[@]} == 0 )) || die "以下插件克隆失败: ${FAILED_PKGS[*]}"
 
-group "整理 package/custom 目录结构（自动提升子包）"
-for d in "$PKG_DIR"/*; do
-  [ -d "$d" ] || continue
-  pkg_name="$(basename "$d")"
-  case "$pkg_name" in .*) continue ;; esac
-
-  # 情况 A：根目录已有 Makefile，但内部还套了一层同名子目录（如 foo/foo/Makefile）
-  if [ -f "$d/Makefile" ]; then
-    nested="$d/$pkg_name"
-    if [ -d "$nested" ] && [ -f "$nested/Makefile" ]; then
-      rm -rf "$nested"
-      log "  ✂ 已移除重复嵌套目录: $pkg_name/$pkg_name"
-    fi
-    continue
+group "清理重复嵌套目录"
+# 个别仓库会在根目录 + 同名子目录里各放一份，会把扫描打断。
+while IFS= read -r mkfile; do
+  pkg_dir="$(dirname "$mkfile")"
+  pkg_name="$(basename "$pkg_dir")"
+  nested="$pkg_dir/$pkg_name"
+  if [ -d "$nested" ] && [ -f "$nested/Makefile" ]; then
+    rm -rf "$nested"
+    log "  ✂ 已移除重复嵌套目录: $pkg_name/$pkg_name"
   fi
-
-  # 情况 B：仓库根目录无 Makefile（如容器仓库或包放在子目录下），自动提升内部带 Makefile 的子目录
-  log "  ↻ $pkg_name 根目录无 Makefile，尝试扫描并提升子包..."
-  tmp_container="$PKG_DIR/.tmp-${pkg_name}"
-  rm -rf "$tmp_container"
-  mv "$d" "$tmp_container"
-
-  found_sub=0
-  while IFS= read -r -d '' sub_mk; do
-    sub_dir="$(dirname "$sub_mk")"
-    sub_name="$(basename "$sub_dir")"
-    rm -rf "$PKG_DIR/$sub_name"
-    mv "$sub_dir" "$PKG_DIR/$sub_name"
-    log "  ⇪ 提升子包: $sub_name"
-    found_sub=$((found_sub + 1))
-  done < <(find "$tmp_container" -mindepth 2 -maxdepth 3 -type f -name Makefile -print0)
-
-  rm -rf "$tmp_container"
-  (( found_sub > 0 )) || die "$pkg_name 仓库中未找到任何有效的 Makefile，请检查仓库结构"
-done
+done < <(find "$PKG_DIR" -mindepth 2 -maxdepth 2 -type f -name Makefile)
 endgroup
 
 # ================================================================
 # 覆盖 feeds/luci 中的 dae / honk，集成 luci-app-daeuniverse
-# ⚠ 必须放在「注册并安装 custom feed」之前
+# ⚠ 必须放在「重建包索引」之前，否则 prepare-tmpinfo 扫不到，
+#    defconfig 会把 .config 里的 =y 静默剔除
 #
 # QiuSimons 仓库结构（容器无根 Makefile，子包带 Makefile）：
 #   dae/  honk/  luci-app-daeuniverse/
@@ -256,48 +233,31 @@ if [ -d "$PKG_DIR/luci-app-daeuniverse" ] || [ -d "$PKG_DIR/honk" ] || [ -d "$PK
 fi
 
 # OpenClash update to latest version
-group "更新 OpenClash 到最新 dev 分支"
 rm -rf feeds/luci/applications/luci-app-openclash
-clone https://github.com/vernesong/OpenClash.git \
-      feeds/luci/applications/luci-app-openclash "dev" "--depth=1"
-endgroup
+git clone --depth=1 -b dev https://github.com/vernesong/OpenClash.git \
+          feeds/luci/applications/luci-app-openclash
 
-# ================================================================
-# 注册并安装 custom feed（核心修复）
-# 将 package/custom 注册为本地 src-link feed 并通过 scripts/feeds
-# 创建 package/feeds/custom/ 软链，避免后续 make defconfig 触发
-# 隐式扫描时将其遗漏、静默剔除 .config 中的包。
-# ================================================================
-group "注册并安装 custom feed"
-[ -f feeds.conf.default ] || cp feeds.conf feeds.conf.default
-sed -i '/^src-link[[:space:]]\+custom[[:space:]]/d' feeds.conf.default
-echo "src-link custom $PKG_DIR" >> feeds.conf.default
-log "  ✏ 已写入 feeds.conf.default: src-link custom $PKG_DIR"
-
-# 清理旧索引与 stamp，让 feeds 脚本与后续 scan 完整重建
+ln -sfn "$PKG_DIR/luci-app-daeuniverse" feeds/luci/applications/luci-app-daeuniverse
+./scripts/feeds install -f -p luci luci-app-daeuniverse
+group "重建包索引"
+# 必须连 stamp 一起删：prepare-tmpinfo 有 scan_unchanged 优化，
+# stamp 不删的话索引不会真正重建
 rm -f tmp/.packageinfo tmp/.targetinfo
 rm -f tmp/info/.scan-packageinfo.stamp tmp/info/.scan-targetinfo.stamp
 rm -f tmp/.config-package.in tmp/.config-target.in
-
-./scripts/feeds update custom
-./scripts/feeds install -a -p custom
-# 用 -f 强制覆盖可能与官方 feeds 重名的包（如 dae / honk / luci-app-daeuniverse）
-./scripts/feeds install -f -p custom luci-app-daeuniverse dae honk
-# 同步更新 OpenClash 索引与软链
-./scripts/feeds install -f -p luci luci-app-openclash
-
-[ -s "$PKGINFO" ] || die "$PKGINFO 为空，feeds 索引生成失败"
+make -s prepare-tmpinfo OPENWRT_BUILD= 2>&1 | tail -5 || true
+[ -s "$PKGINFO" ] || die "$PKGINFO 为空，prepare-tmpinfo 失败"
 log "  ✅ tmp/.packageinfo 共 $(grep -c '^Package: ' "$PKGINFO") 个包"
 endgroup
 
-group "包索引与 feed 软链校验"
+group "包索引校验"
 INDEX_MISS=()
 for d in "$PKG_DIR"/*; do
   [ -d "$d" ] || continue
   n="$(basename "$d")"
   [ -f "$d/Makefile" ] || { log "  ⊘ $n（无根 Makefile，跳过）"; continue; }
   if grep -qx "Package: $n" "$PKGINFO"; then
-    log "  ✅ $n（已入索引）"
+    log "  ✅ $n"
   else
     log "  ❌ $n 未进索引"
     INDEX_MISS+=("$n")
@@ -309,44 +269,36 @@ done
 endgroup
 
 group "必装插件硬校验"
-# config 里已写 =y 的包都必须出现在索引与 package/feeds/custom 软链里
+# config 里已写 =y 的包都必须出现在索引里，否则 defconfig 会静默剔除
 CRITICAL_PKGS=(luci-app-airoha-npu luci-app-daeuniverse)
 
 [ -f feeds/luci/luci.mk ] || die "feeds/luci/luci.mk 缺失，LuCI app 无法解析"
 
 HARD_MISS=()
 for r in "${CRITICAL_PKGS[@]}"; do
-  if ! grep -qx "Package: $r" "$PKGINFO" || [ ! -e "package/feeds/custom/$r" ]; then
-    HARD_MISS+=("$r")
-  fi
+  grep -qx "Package: $r" "$PKGINFO" || HARD_MISS+=("$r")
 done
 if (( ${#HARD_MISS[@]} > 0 )); then
   for m in "${HARD_MISS[@]}"; do
-    echo "::error::必装插件 $m 未进索引或缺少 package/feeds/custom/$m 软链，defconfig 会静默剔除 =y"
+    echo "::error::必装插件 $m 未进索引，defconfig 会静默剔除 =y"
   done
-  echo "--- package/custom 实际目录 ---"
-  ls -la "$PKG_DIR" || true
-  echo "--- package/feeds/custom 实际软链 ---"
-  ls -la package/feeds/custom/ || true
   exit 1
 fi
-log "  ✅ 必装插件索引与软链全部就绪: ${CRITICAL_PKGS[*]}"
+log "  ✅ 必装插件全部就绪: ${CRITICAL_PKGS[*]}"
 
 # daeuniverse 家族三件套专项兜底（luci-app + 两个核心二进制包）
 DAEU_FAMILY=(luci-app-daeuniverse dae honk)
 FAM_MISS=()
 for r in "${DAEU_FAMILY[@]}"; do
-  if ! grep -qx "Package: $r" "$PKGINFO" || [ ! -e "package/feeds/custom/$r" ]; then
-    FAM_MISS+=("$r")
-  fi
+  grep -qx "Package: $r" "$PKGINFO" || FAM_MISS+=("$r")
 done
 if (( ${#FAM_MISS[@]} > 0 )); then
   for m in "${FAM_MISS[@]}"; do
-    echo "::error::daeuniverse 家族包 $m 未进索引或缺少软链（检查目录名 / Makefile 位置 / 子包提升）"
+    echo "::error::daeuniverse 家族包 $m 未进索引（检查目录名 / Makefile 位置 / 子包提升）"
   done
   exit 1
 fi
-log "  ✅ daeuniverse 家族包索引与软链就绪: ${DAEU_FAMILY[*]}"
+log "  ✅ daeuniverse 家族包就绪: ${DAEU_FAMILY[*]}"
 endgroup
 
 # ================================================================
