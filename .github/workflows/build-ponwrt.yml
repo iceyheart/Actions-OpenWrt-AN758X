@@ -680,18 +680,16 @@ jobs:
             chmod +x files/usr/bin/dae
             rm -rf /tmp/dae.zip /tmp/daepkg
             echo "✅ 已预放 dae ${DAE_VER} 到 files/usr/bin/dae"
-          fi    
+          fi
+          
       # =========================================================
-      # 8.7 动态禁用不需要的软件包
-      #      用法1：改 env.DISABLE_PACKAGES 默认值
-      #      用法2：workflow_dispatch 触发时填 disable_packages 输入
-      #      注意：正确语法是 "# CONFIG_x is not set"，不是 "=n"
+      # 8.7 动态禁用不需要的软件包（仅写入 .config，统一交由步骤 9 defconfig 展开后校验）
       # =========================================================
       - name: Disable unwanted packages
         env:
           DISABLE_PACKAGES: ${{ github.event.inputs.disable_packages || 'luci-app-ddns nano luci-app-tailscale-community tailscale' }}
         run: |
-          cd openwrt
+          cd "$BUILD_ROOT/openwrt"
           set -euo pipefail
           echo ">>> 计划禁用: ${DISABLE_PACKAGES:-<无>}"
           # ---- bare 变体：连代理依赖的附加插件一起禁用 ----
@@ -705,17 +703,10 @@ jobs:
             sed -i -E "s/^${sym}=(y|m)\$/# ${sym} is not set/" .config
             grep -qE "^# ${sym} is not set\$" .config \
               || echo "# ${sym} is not set" >> .config
-            echo "  ✔ ${name}"
+            echo "  ✔ 已写入禁用标记: ${name}"
           done
-          make defconfig
-          for name in $DISABLE_PACKAGES; do
-            [ -n "$name" ] || continue
-            if grep -qE "^CONFIG_PACKAGE_${name}=(y|m)" .config; then
-              echo "ERROR: ${name} 禁用失败（可能被其他已选包 select 依赖）"
-              exit 1
-            fi
-          done
-          echo "✔ 软件包裁剪完成"
+          # 导出最终禁用清单，供步骤 9 在唯一一次 make defconfig 后统一校验
+          echo "FINAL_DISABLE_PACKAGES=${DISABLE_PACKAGES}" >> "$GITHUB_ENV"
 
       # =========================================================
       # 9. defconfig + 生成工具链缓存 Key + 校验机型
@@ -731,6 +722,16 @@ jobs:
           echo "===== make defconfig ====="
           make defconfig 2>&1 | tail -5
 
+          # 校验步骤 8.7 禁用的包未被其他包反向 select 启用
+          for name in ${FINAL_DISABLE_PACKAGES:-}; do
+            [ -n "$name" ] || continue
+            if grep -qE "^CONFIG_PACKAGE_${name}=(y|m)\$" .config; then
+              echo "::error::${name} 禁用失败（被其他已选包 select 强制依赖）"
+              exit 1
+            fi
+          done
+          echo "✅ 禁用软件包校验通过"
+          
           # 定制简体中文翻译安装包
           #chmod +x "$GITHUB_WORKSPACE/$DIY_P3_SH"
           #"$GITHUB_WORKSPACE/$DIY_P3_SH"
