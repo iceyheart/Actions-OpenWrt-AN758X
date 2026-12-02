@@ -882,8 +882,14 @@ jobs:
             fi
           done
           if [ -n "$MISS" ]; then
-            echo "::error::工具链源码缺失:$MISS 请检查网络或 dl 缓存"
-            exit 1
+                 echo "::error::以下变体核心包在 defconfig 后缺失:$MISS"
+                 echo "--- 1) .config 中相关行的实际状态 ---"
+                 grep -E 'luci-app-daeuniverse|DAEU_WITH_|PACKAGE_dae=|PACKAGE_honk=' .config || echo "(无匹配)"
+                 echo "--- 2) tmp/.config-package.in 中的定义与 depends on ---"
+                 awk '/^config PACKAGE_luci-app-daeuniverse$/,/^$/' tmp/.config-package.in || echo "(无定义)"
+                 echo "--- 3) 检查是否仍有重名 Makefile ---"
+                 find package/ feeds/ -maxdepth 4 -name Makefile 2>/dev/null | grep -E '/(dae|honk|luci-app-daeuniverse)/Makefile$' || true
+                 exit 1
           fi
           echo "✅ 工具链源码校验通过"
 
