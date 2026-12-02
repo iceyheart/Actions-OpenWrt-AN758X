@@ -299,6 +299,20 @@ chmod +x files/etc/uci-defaults/99-timezone-cn
 echo "✅ [10.5] uci-defaults 99-timezone-cn 已写入"
 
 # ================================================================
+# [10.6] uci-defaults 强制默认主题为 Fluent（首次开机/保配置升级生效）
+# ================================================================
+mkdir -p files/etc/uci-defaults
+cat > files/etc/uci-defaults/99-default-theme <<'EOF'
+#!/bin/sh
+[ -s /etc/config/luci ] || exit 0
+uci -q set luci.main.mediaurlbase='/luci-static/fluent'
+uci -q commit luci
+exit 0
+EOF
+chmod +x files/etc/uci-defaults/99-default-theme
+echo "✅ [10.6] uci-defaults 99-default-theme (fluent) 已写入"
+
+# ================================================================
 # zoneinfo-asia —— 亚洲时区数据库（LuCI 时区显示/切换需要）
 # ================================================================
 if [ -f .config ]; then
@@ -349,6 +363,12 @@ if [ -f .config ]; then
 
 # ==== build-mf-NoOC 12. Custom configuration (diy-part2 port) ====
 # --- 附加应用 ---
+# --- 主题：Fluent + 仪表盘 ---
+# CONFIG_PACKAGE_luci-theme-vantage is not set
+# CONFIG_PACKAGE_luci-theme-argon is not set
+CONFIG_PACKAGE_luci-theme-fluent=y
+CONFIG_PACKAGE_luci-mod-fluentdashboard=y
+CONFIG_PACKAGE_luci-i18n-fluentdashboard-zh-cn=y
 #CONFIG_PACKAGE_udpxy=y
 CONFIG_PACKAGE_rtp2httpd=y
 CONFIG_PACKAGE_luci-app-rtp2httpd=y
@@ -365,8 +385,6 @@ CONFIG_PACKAGE_vim-fuller=y
 #CONFIG_PACKAGE_luci-app-ttyd=y
 #CONFIG_PACKAGE_luci-app-dae=y
 #CONFIG_PACKAGE_luci-app-honk=y
-#CONFIG_PACKAGE_luci-app-openclash=y # ==>在workflow step 8里面处理
-#CONFIG_PACKAGE_luci-compat=y #for openclash
 # --- 基础工具 ---
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_bash=y
@@ -398,8 +416,8 @@ CONFIG_PACKAGE_kmod-veth=y
 EOF
 fi
 
-# Change 默认Luci的主题为Argon
-sed -i 's/+luci-theme-bootstrap/+luci-theme-argon/g; s/default Bootstrap theme/Argon theme/g' feeds/luci/collections/luci-light/Makefile
+# Change 默认Luci的主题为Fluent
+sed -i 's/+luci-theme-bootstrap/+luci-theme-fluent/g; s/+luci-theme-vantage/+luci-theme-fluent/g; s/default Bootstrap theme/Fluent theme/g' feeds/luci/collections/luci-light/Makefile
 
 # Remove LuCI menus: System > Plugins, Network > Diagnostics
 python3 - <<'PY' || exit 1
