@@ -236,19 +236,17 @@ fi
 # OpenClash update to latest version
 rm -rf feeds/luci/applications/luci-app-openclash
 
-group "替换默认主题为 luci-theme-fluent"
-# 1) 提取 luci-theme-fluent 到 package/custom/
-rm -rf /tmp/luci-theme-fluent "$PKG_DIR/luci-theme-fluent"
+group "替换默认主题为 luci-theme-fluent（含仪表盘）"
+rm -rf /tmp/luci-theme-fluent "$PKG_DIR/luci-theme-fluent" "$PKG_DIR/luci-mod-fluentdashboard"
 git clone --depth=1 https://github.com/LazuliKao/luci-theme-fluent.git /tmp/luci-theme-fluent
 cp -a /tmp/luci-theme-fluent/package/luci-theme-fluent "$PKG_DIR/luci-theme-fluent"
 cp -a /tmp/luci-theme-fluent/package/luci-mod-fluentdashboard "$PKG_DIR/luci-mod-fluentdashboard"
 rm -rf /tmp/luci-theme-fluent
-log "  ✅ 已提取 luci-theme-fluent"
+log "  ✅ 已提取 luci-theme-fluent 与 luci-mod-fluentdashboard"
 
-# 2) 打印上游源码中所有引用 luci-theme-vantage 的位置，并统一替换为 luci-theme-fluent
 log "  🔍 检索上游源码中的 vantage 引用："
-grep -rn "luci-theme-vantage" feeds/ package/ target/ include/ 2>/dev/null || log "    (未在常见目录搜到直接引用)"
-grep -rl "luci-theme-vantage" feeds/ package/ target/ include/ 2>/dev/null | xargs -r sed -i 's/luci-theme-vantage/luci-theme-fluent/g'
+grep -rni "vantage" feeds/luci/themes/ feeds/luci/collections/ target/ 2>/dev/null || log "    (未在常见目录搜到 vantage 引用)"
+(grep -rl "luci-theme-vantage" feeds/ package/ target/ include/ 2>/dev/null || true) | xargs -r sed -i 's/luci-theme-vantage/luci-theme-fluent/g'
 endgroup
 
 group "集成 nikki 官方 feed"
