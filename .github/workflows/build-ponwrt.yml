@@ -213,7 +213,7 @@ jobs:
           sudo mkswap /swapfile && sudo swapon /swapfile
 
           # --- 无论默认分配哪个子域镜像，统一替换为指定源（如 azure 或官方 archive）---
-          sudo sed -i -E 's|https?://[a-zA-Z0-9.-]+\.archive\.ubuntu\.com/ubuntu/?|http://azure.archive.ubuntu.com/ubuntu/|g' \
+          sudo sed -i -E 's|http?://[a-zA-Z0-9.-]+\.archive\.ubuntu\.com/ubuntu/?|http://azure.archive.ubuntu.com/ubuntu/|g' \
             /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true
 
           # --- 安装编译依赖 ---
