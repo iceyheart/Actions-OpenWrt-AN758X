@@ -257,6 +257,20 @@ echo "src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main" >>
 log "  ✅ 已注册并安装 nikki feed"
 endgroup
 
+group "集成 openwrt-fttr 与 luci-app-fttr (HM2004-DU)"
+# 1) 注册并安装 openwrt-fttr 官方 feed（含 h3c-fmcs / h3c-fmcs-firmware / openwrt-fttr）
+sed -i '/^src-git[[:space:]]\+fttr[[:space:]]/d' feeds.conf.default
+echo "src-git fttr https://github.com/LazuliKao/openwrt-fttr.git" >> feeds.conf.default
+./scripts/feeds update fttr
+./scripts/feeds install -a -p fttr
+
+# 2) 拉取 luci-app-fttr 的 package 分支（切勿使用 main 分支）
+rm -rf "$PKG_DIR/luci-app-fttr"
+git clone --depth=1 --single-branch --branch package \
+  https://github.com/LazuliKao/luci-app-fttr.git "$PKG_DIR/luci-app-fttr"
+log "  ✅ 已集成 openwrt-fttr feed 与 luci-app-fttr (package 分支)"
+endgroup
+
 group "重建包索引"
 # 必须连 stamp 一起删：prepare-tmpinfo 有 scan_unchanged 优化，
 # stamp 不删的话索引不会真正重建
