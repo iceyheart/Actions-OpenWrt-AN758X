@@ -87,10 +87,7 @@ on:
         type: choice
         options:
           - ''
-          - nikki
-          - daeuniverse-both   # 新框架，双核心
-          - daeuniverse-dae    # 新框架，仅 dae
-          - daeuniverse-honk   # 新框架，仅 honk
+          - daeuniverse-nikki  # 同时安装 daeuniverse(dae+honk) 与 nikki
       disable_packages:
         description: '要禁用的包（空格分隔，例: nano htop tcpdump）'
         required: false
@@ -597,29 +594,26 @@ jobs:
           PROXY_RAW: ${{ github.event.inputs.proxy }}
         run: |
           cd "$BUILD_ROOT/openwrt"
-      
+
           PROXY=$(printf '%s' "$PROXY_RAW" | tr '[:upper:]' '[:lower:]' | xargs)
           case "$PROXY" in
-            nikki)        VARIANT="nikki"        ;;
-            daeuniverse-dae)  VARIANT="daeuniverse-dae"  ;;
-            daeuniverse-honk) VARIANT="daeuniverse-honk" ;;
-            daeuniverse-both) VARIANT="daeuniverse-both" ;;
-            "")               VARIANT="bare"             ;;
-            *) echo "::error::proxy 只支持 nikki / daeuniverse-dae / daeuniverse-honk / daeuniverse-both / 留空，收到: '$PROXY_RAW'"; exit 1 ;;
+            daeuniverse-nikki) VARIANT="daeuniverse-nikki" ;;
+            "")                VARIANT="bare"              ;;
+            *) echo "::error::proxy 只支持 daeuniverse-nikki / 留空，收到: '$PROXY_RAW'"; exit 1 ;;
           esac
           echo "PROXY_VARIANT=$VARIANT" >> "$GITHUB_ENV"
-      
+
           # ---------- 幂等剥除：所有代理家族（新旧包全清） ----------
           # 旧独立包（历史变体，防止 configs/ 里残留）
           DAE_PKGS="dae daed daed-router luci-app-dae luci-app-daed luci-app-daede luci-app-daed-router"
           HONK_PKGS="honk luci-app-honk"
           OC_PKGS="openclash luci-app-openclash"
-          NIKKI_PKGS="nikki luci-app-nikki luci-i18n-nikki-zh-cn mihomo mihomo-meta mihomo-alpha"          
+          NIKKI_PKGS="nikki luci-app-nikki luci-i18n-nikki-zh-cn mihomo mihomo-meta mihomo-alpha"
           # 新框架
           DAEU_PKGS="luci-app-daeuniverse"
           # 框架的 menuconfig 条件开关（非 CONFIG_PACKAGE_ 前缀，单独处理）
           DAEU_SWITCHES="DAEU_WITH_DAE DAEU_WITH_HONK"
-      
+
           for p in $DAE_PKGS $HONK_PKGS $OC_PKGS $NIKKI_PKGS $DAEU_PKGS; do
             sed -i -e "/^CONFIG_PACKAGE_${p}=/d" \
                    -e "/^# CONFIG_PACKAGE_${p} is not set\$/d" .config
@@ -628,7 +622,7 @@ jobs:
             sed -i -e "/^CONFIG_${s}=/d" \
                    -e "/^# CONFIG_${s} is not set\$/d" .config
           done
-      
+
           # ---------- 共享依赖：eBPF 两核心都需要 ----------
           inject_daebpf_deps() {
             for k in KERNEL_DEBUG_INFO_BTF KERNEL_CGROUP_BPF KERNEL_BPF_EVENTS KERNEL_KPROBES KERNEL_KPROBE_EVENTS; do
@@ -638,37 +632,23 @@ jobs:
               grep -q "^CONFIG_PACKAGE_${p}=y" .config || echo "CONFIG_PACKAGE_${p}=y" >> .config
             done
           }
-      
+
           case "$VARIANT" in
-            nikki)
-              echo 'CONFIG_PACKAGE_luci-app-nikki=y' >> .config
-              echo 'CONFIG_PACKAGE_luci-i18n-nikki-zh-cn=y' >> .config
-              ;;
-            daeuniverse-dae)
+            daeuniverse-nikki)
+              # 1) daeuniverse (dae + honk 双核心)
               echo 'CONFIG_PACKAGE_luci-app-daeuniverse=y' >> .config
               echo 'CONFIG_DAEU_WITH_DAE=y'                >> .config
-              echo '# CONFIG_DAEU_WITH_HONK is not set'    >> .config
-              inject_daebpf_deps
-              ;;
-            daeuniverse-honk)
-              echo 'CONFIG_PACKAGE_luci-app-daeuniverse=y' >> .config
               echo 'CONFIG_DAEU_WITH_HONK=y'               >> .config
-              echo '# CONFIG_DAEU_WITH_DAE is not set'     >> .config
               # honk 需要 nft queue 支持
               grep -q '^CONFIG_PACKAGE_kmod-nft-queue=y' .config || \
                 echo 'CONFIG_PACKAGE_kmod-nft-queue=y' >> .config
               inject_daebpf_deps
-              ;;
-            daeuniverse-both)
-              echo 'CONFIG_PACKAGE_luci-app-daeuniverse=y' >> .config
-              echo 'CONFIG_DAEU_WITH_DAE=y'                >> .config
-              echo 'CONFIG_DAEU_WITH_HONK=y'               >> .config
-              grep -q '^CONFIG_PACKAGE_kmod-nft-queue=y' .config || \
-                echo 'CONFIG_PACKAGE_kmod-nft-queue=y' >> .config
-              inject_daebpf_deps
+              # 2) nikki
+              echo 'CONFIG_PACKAGE_luci-app-nikki=y'        >> .config
+              echo 'CONFIG_PACKAGE_luci-i18n-nikki-zh-cn=y' >> .config
               ;;
             bare)
-              for p in $DAE_PKGS $HONK_PKGS $OC_PKGS $DAEU_PKGS; do
+              for p in $DAE_PKGS $HONK_PKGS $OC_PKGS $NIKKI_PKGS $DAEU_PKGS; do
                 echo "# CONFIG_PACKAGE_${p} is not set" >> .config
               done
               for s in $DAEU_SWITCHES; do
@@ -677,8 +657,8 @@ jobs:
               ;;
           esac
           echo "✅ 代理变体注入完成: $VARIANT"
-          
-          if [ "$VARIANT" = "daeuniverse-dae" ] || [ "$VARIANT" = "daeuniverse-both" ]; then
+
+          if [ "$VARIANT" = "daeuniverse-nikki" ]; then
             DAE_VER="2.1.3"
             curl -fsSL --retry 3 -o /tmp/dae.zip \
               "https://github.com/daeuniverse/dae/releases/download/v${DAE_VER}/dae-linux-arm64.zip"
@@ -829,12 +809,9 @@ jobs:
         run: |
           cd "$BUILD_ROOT/openwrt"
           case "$PROXY_VARIANT" in
-              nikki)            CORE_PKGS="luci-app-nikki nikki" ;;
-              daeuniverse-dae)  CORE_PKGS="luci-app-daeuniverse" ;;
-              daeuniverse-honk) CORE_PKGS="luci-app-daeuniverse" ;;
-              daeuniverse-both) CORE_PKGS="luci-app-daeuniverse" ;;
-              *)                CORE_PKGS="" ;;
-            esac
+                      daeuniverse-nikki) CORE_PKGS="luci-app-daeuniverse dae honk luci-app-nikki nikki" ;;
+                      *)                 CORE_PKGS="" ;;
+                    esac
           if [ -z "$CORE_PKGS" ]; then
             echo "bare 变体无需校验"
             exit 0
