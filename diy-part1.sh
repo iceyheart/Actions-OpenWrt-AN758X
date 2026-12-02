@@ -132,17 +132,41 @@ fi
 
 (( ${#FAILED_PKGS[@]} == 0 )) || die "以下插件克隆失败: ${FAILED_PKGS[*]}"
 
-group "清理重复嵌套目录"
-# 个别仓库会在根目录 + 同名子目录里各放一份，会把扫描打断。
-while IFS= read -r mkfile; do
-  pkg_dir="$(dirname "$mkfile")"
-  pkg_name="$(basename "$pkg_dir")"
-  nested="$pkg_dir/$pkg_name"
-  if [ -d "$nested" ] && [ -f "$nested/Makefile" ]; then
-    rm -rf "$nested"
-    log "  ✂ 已移除重复嵌套目录: $pkg_name/$pkg_name"
+group "整理 package/custom 目录结构（自动提升子包）"
+for d in "$PKG_DIR"/*; do
+  [ -d "$d" ] || continue
+  pkg_name="$(basename "$d")"
+  case "$pkg_name" in .*) continue ;; esac
+
+  # 情况 A：根目录已有 Makefile，但内部还套了一层同名子目录（如 foo/foo/Makefile）
+  if [ -f "$d/Makefile" ]; then
+    nested="$d/$pkg_name"
+    if [ -d "$nested" ] && [ -f "$nested/Makefile" ]; then
+      rm -rf "$nested"
+      log "  ✂ 已移除重复嵌套目录: $pkg_name/$pkg_name"
+    fi
+    continue
   fi
-done < <(find "$PKG_DIR" -mindepth 2 -maxdepth 2 -type f -name Makefile)
+
+  # 情况 B：仓库根目录无 Makefile（如容器仓库或包放在子目录下），自动提升内部带 Makefile 的子目录
+  log "  ↻ $pkg_name 根目录无 Makefile，尝试扫描并提升子包..."
+  tmp_container="$PKG_DIR/.tmp-${pkg_name}"
+  rm -rf "$tmp_container"
+  mv "$d" "$tmp_container"
+
+  found_sub=0
+  while IFS= read -r -d '' sub_mk; do
+    sub_dir="$(dirname "$sub_mk")"
+    sub_name="$(basename "$sub_dir")"
+    rm -rf "$PKG_DIR/$sub_name"
+    mv "$sub_dir" "$PKG_DIR/$sub_name"
+    log "  ⇪ 提升子包: $sub_name"
+    found_sub=$((found_sub + 1))
+  done < <(find "$tmp_container" -mindepth 2 -maxdepth 3 -type f -name Makefile -print0)
+
+  rm -rf "$tmp_container"
+  (( found_sub > 0 )) || die "$pkg_name 仓库中未找到任何有效的 Makefile，请检查仓库结构"
+done
 endgroup
 
 # ================================================================
@@ -300,6 +324,10 @@ if (( ${#HARD_MISS[@]} > 0 )); then
   for m in "${HARD_MISS[@]}"; do
     echo "::error::必装插件 $m 未进索引或缺少 package/feeds/custom/$m 软链，defconfig 会静默剔除 =y"
   done
+  echo "--- package/custom 实际目录 ---"
+  ls -la "$PKG_DIR" || true
+  echo "--- package/feeds/custom 实际软链 ---"
+  ls -la package/feeds/custom/ || true
   exit 1
 fi
 log "  ✅ 必装插件索引与软链全部就绪: ${CRITICAL_PKGS[*]}"
