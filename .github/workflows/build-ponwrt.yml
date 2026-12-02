@@ -262,7 +262,7 @@ jobs:
       # SoC 特定：crypto（an7583 开 CE 硬件 AES，an7581 走 BS 软 AES）
       # =========================================================
       - name: Patch kernel config (generic + SoC-specific)
-        if: env.soc == 'an7583'
+        if: env.SOC == 'an7583'
         run: |
           cd "$BUILD_ROOT/openwrt"
       
