@@ -1164,10 +1164,7 @@ jobs:
           rm -rf packages
           # -------根据 PROXY_VARIANT 计算文件名后缀 ----------
           case "${PROXY_VARIANT:-bare}" in
-             openclash)        FW_SUFFIX="oc" ;;
-             daeuniverse-dae)  FW_SUFFIX="dae" ;;
-             daeuniverse-honk) FW_SUFFIX="honk" ;;
-             daeuniverse-both) FW_SUFFIX="honk-dae" ;;
+             daeuniverse-nikki) FW_SUFFIX="dae-honk-nikki" ;;
              *)                FW_SUFFIX="bare" ;;
           esac
           echo "固件后缀: -${FW_SUFFIX}-"
