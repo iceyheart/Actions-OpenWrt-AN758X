@@ -91,7 +91,7 @@ on:
       disable_packages:
         description: '要禁用的包（空格分隔，例: nano htop tcpdump）'
         required: true
-        default: 'ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn rtp2httpd luci-app-rtp2httpd luci-i18n-rtp2httpd-zh-cn luci-app-uhttpd luci-i18n-uhttpd-zh-cn luci-app-acme luci-i18n-acme-zh-cn luci-app-ddns nano luci-app-tailscale-community tailscale luci-app-msd_lite msd_lite luci-i18n-msd_lite-zh-cn luci-i18n-ddns-zh-cn ddns-scripts ddns-scripts-services ddns-scripts-cloudflare'  
+        default: 'ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn rtp2httpd luci-app-rtp2httpd luci-i18n-rtp2httpd-zh-cn luci-app-uhttpd luci-i18n-uhttpd-zh-cn luci-app-acme luci-i18n-acme-zh-cn luci-app-ddns nano luci-app-msd_lite msd_lite luci-i18n-msd_lite-zh-cn luci-i18n-ddns-zh-cn ddns-scripts ddns-scripts-services ddns-scripts-cloudflare'  
       scope:
         description: '构建范围 (toolchain-only 仅预热工具链缓存)'
         required: true
