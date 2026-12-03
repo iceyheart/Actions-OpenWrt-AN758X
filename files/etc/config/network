@@ -8,7 +8,6 @@ config globals 'globals'
 	option dhcp_default_duid '0004139688c8805451f086dafff26a70f9a1'
 	option ula_prefix 'fd2f:a09:980e::/48'
 	option packet_steering '0'
-    option multipath '1'
 
 config device
 	option name 'br-lan'
