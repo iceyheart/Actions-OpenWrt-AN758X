@@ -56,7 +56,7 @@ on:
       soc:
         description: 'SoC 平台'
         required: true
-        default: 'an7583'
+        default: 'an7581'
         type: choice
         options:
           - an7581
@@ -64,7 +64,7 @@ on:
       profile:
         description: '机型 profile (all=全机型编译)'
         required: true
-        default: 'nokia_xg-040g-mf-ubi'
+        default: 'nokia_xg-040g-md-ubi'
         type: choice
         options:
           - fiberhome_hg5585f-cu
