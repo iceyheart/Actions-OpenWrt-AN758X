@@ -364,8 +364,8 @@ if [ -f .config ]; then
 # ==== build-mf-NoOC 12. Custom configuration (diy-part2 port) ====
 # --- 附加应用 ---
 # --- 主题：Fluent + 仪表盘 ---
-CONFIG_PACKAGE_luci-theme-vantage=y
-# CONFIG_PACKAGE_luci-theme-argon is not set
+CONFIG_PACKAGE_luci-theme-argon=y
+CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y
 CONFIG_PACKAGE_luci-theme-fluent=y
 CONFIG_PACKAGE_luci-i18n-fluent-zh-cn=y
 # CONFIG_PACKAGE_luci-mod-fluentdashboard is not set
