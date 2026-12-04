@@ -245,34 +245,6 @@ rm -rf /tmp/luci-theme-fluent
 log "  ✅ 已提取 luci-theme-fluent 与 luci-mod-fluentdashboard"
 endgroup
 
-group "集成 luci-theme-vantage"
-VANTAGE_SRC="$PKG_DIR/.vantage-src"
-rm -rf "$VANTAGE_SRC"
-clone https://github.com/anothaDev/luci-theme-vantage.git "$VANTAGE_SRC" "" --depth=1
-
-if [ -f "$VANTAGE_SRC/Makefile" ]; then
-  # 单包结构：直接移动
-  rm -rf "$PKG_DIR/luci-theme-vantage"
-  mv "$VANTAGE_SRC" "$PKG_DIR/luci-theme-vantage"
-  log "  ✅ 已集成单包: luci-theme-vantage"
-else
-  # 多子包结构：提升所有带 Makefile 的一级子目录
-  v_promoted=0
-  for sub in "$VANTAGE_SRC"/*/; do
-    sub="${sub%/}"
-    name="$(basename "$sub")"
-    case "$name" in .*) continue ;; esac
-    [ -f "$sub/Makefile" ] || continue
-    rm -rf "$PKG_DIR/$name"
-    mv "$sub" "$PKG_DIR/$name"
-    log "  ⇪ 提升子包: $name"
-    v_promoted=$((v_promoted + 1))
-  done
-  (( v_promoted > 0 )) || die "luci-theme-vantage 未找到带 Makefile 的包目录"
-  rm -rf "$VANTAGE_SRC"
-fi
-endgroup
-
 group "集成 nikki 官方 feed"
 sed -i '/^src-git[[:space:]]\+nikki[[:space:]]/d' feeds.conf.default
 echo "src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main" >> feeds.conf.default
