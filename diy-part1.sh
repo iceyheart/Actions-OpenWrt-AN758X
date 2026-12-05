@@ -245,6 +245,200 @@ rm -rf /tmp/luci-theme-fluent
 log "  ✅ 已提取 luci-theme-fluent 与 luci-mod-fluentdashboard"
 endgroup
 
+group "集成 ztb666ai/ponwrt 魔改版 vantage（混合编译包）"
+rm -rf feeds/luci/themes/luci-theme-vantage feeds/luci/applications/luci-app-vantage
+rm -rf package/feeds/*/luci-theme-vantage package/feeds/*/luci-app-vantage*
+rm -rf "$PKG_DIR/luci-theme-vantage" "$PKG_DIR/luci-app-vantage" \
+  "$PKG_DIR/luci-app-vantage-aps" "$PKG_DIR/luci-app-vantage-tailscale" "$PKG_DIR/luci-app-vantage-traffic"
+# 清理源码自带的 files/ 注入副本，统一改由 package/custom 打包并受 .config 控制
+rm -rf files/etc/config/vantage files/etc/config/vantage_theme \
+  files/usr/lib/lua/luci/i18n/vantage.zh-cn.lmo \
+  files/usr/lib/lua/luci/i18n/vantage-theme.zh-cn.lmo \
+  files/usr/share/luci/menu.d/luci-app-vantage.json \
+  files/usr/share/rpcd/acl.d/luci-app-vantage.json \
+  files/usr/share/rpcd/acl.d/luci-theme-vantage.json \
+  files/usr/share/rpcd/ucode/luci.vantage \
+  files/usr/share/ucode/luci/template/themes/vantage \
+  files/www/luci-static/resources/menu-vantage.js \
+  files/www/luci-static/resources/vantage-theme \
+  files/www/luci-static/resources/vantage \
+  files/www/luci-static/resources/view/vantage \
+  files/www/luci-static/vantage
+
+VANTAGE_SRC="$PKG_DIR/.vantage-ztb-src"
+rm -rf "$VANTAGE_SRC"
+mkdir -p "$VANTAGE_SRC"
+
+VANTAGE_PATHS=(
+  "files/etc/config/vantage"
+  "files/etc/config/vantage_theme"
+  "files/usr/lib/lua/luci/i18n/vantage.zh-cn.lmo"
+  "files/usr/lib/lua/luci/i18n/vantage-theme.zh-cn.lmo"
+  "files/usr/share/luci/menu.d/luci-app-vantage.json"
+  "files/usr/share/rpcd/acl.d/luci-app-vantage.json"
+  "files/usr/share/rpcd/acl.d/luci-theme-vantage.json"
+  "files/usr/share/rpcd/ucode/luci.vantage"
+  "files/usr/share/ucode/luci/template/themes/vantage"
+  "files/www/luci-static/resources/menu-vantage.js"
+  "files/www/luci-static/resources/vantage-theme"
+  "files/www/luci-static/resources/vantage"
+  "files/www/luci-static/resources/view/vantage"
+  "files/www/luci-static/vantage"
+)
+
+if git remote get-url origin 2>/dev/null | grep -qi 'ztb666ai/ponwrt' \
+  && git cat-file -e HEAD:files/etc/config/vantage_theme 2>/dev/null; then
+  log "  ↷ 当前源码为 ztb666ai/ponwrt，直接从 HEAD 提取魔改版 vantage"
+  git archive HEAD "${VANTAGE_PATHS[@]}" | tar -x -C "$VANTAGE_SRC"
+  v_commit=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+else
+  log "  ⤓ 稀疏克隆 ztb666ai/ponwrt (master) 中的魔改版 vantage"
+  rm -rf "$VANTAGE_SRC"
+  retry 1 3 git clone --depth=1 --filter=blob:none --sparse --single-branch -b master \
+    https://github.com/ztb666ai/ponwrt.git "$VANTAGE_SRC"
+  git -C "$VANTAGE_SRC" sparse-checkout set --no-cone "${VANTAGE_PATHS[@]/#//}"
+  v_commit=$(git -C "$VANTAGE_SRC" rev-parse --short HEAD 2>/dev/null || echo "unknown")
+fi
+log "  ✅ ztb666ai/ponwrt @ ${v_commit}"
+
+VANTAGE_FILES="$VANTAGE_SRC/files"
+[ -f "$VANTAGE_FILES/etc/config/vantage_theme" ] || die "ztb666ai/ponwrt 未找到 vantage_theme 文件"
+[ -f "$VANTAGE_FILES/usr/share/rpcd/ucode/luci.vantage" ] || die "ztb666ai/ponwrt 未找到 luci.vantage 文件"
+
+# 1) 打包 luci-theme-vantage
+VTHEME_DIR="$PKG_DIR/luci-theme-vantage"
+mkdir -p \
+  "$VTHEME_DIR/ucode/template/themes" \
+  "$VTHEME_DIR/htdocs/luci-static/resources" \
+  "$VTHEME_DIR/root/etc/config" \
+  "$VTHEME_DIR/root/etc/uci-defaults" \
+  "$VTHEME_DIR/root/usr/share/rpcd/acl.d" \
+  "$VTHEME_DIR/root/usr/lib/lua/luci/i18n"
+
+cp -a "$VANTAGE_FILES/usr/share/ucode/luci/template/themes/vantage" "$VTHEME_DIR/ucode/template/themes/"
+cp -a "$VANTAGE_FILES/www/luci-static/resources/menu-vantage.js" "$VTHEME_DIR/htdocs/luci-static/resources/"
+cp -a "$VANTAGE_FILES/www/luci-static/resources/vantage-theme" "$VTHEME_DIR/htdocs/luci-static/resources/"
+cp -a "$VANTAGE_FILES/www/luci-static/vantage" "$VTHEME_DIR/htdocs/luci-static/"
+cp -a "$VANTAGE_FILES/etc/config/vantage_theme" "$VTHEME_DIR/root/etc/config/"
+cp -a "$VANTAGE_FILES/usr/share/rpcd/acl.d/luci-theme-vantage.json" "$VTHEME_DIR/root/usr/share/rpcd/acl.d/"
+cp -a "$VANTAGE_FILES/usr/lib/lua/luci/i18n/vantage-theme.zh-cn.lmo" "$VTHEME_DIR/root/usr/lib/lua/luci/i18n/"
+
+cat > "$VTHEME_DIR/root/etc/uci-defaults/30_luci-theme-vantage" <<'EOF'
+#!/bin/sh
+staged=
+undo() {
+	for o in $staged; do
+		uci -q revert "$o"
+	done
+	exit 1
+}
+
+new=0
+if [ -z "$(uci -q get luci.themes.Vantage)" ]; then
+	new=1
+fi
+uci -q set luci.themes.Vantage=/luci-static/vantage || undo
+staged=luci.themes.Vantage
+
+if [ "$PKG_UPGRADE" != 1 ] && [ "$new" = 1 ]; then
+	uci -q set luci.main.mediaurlbase=/luci-static/vantage || undo
+	staged="$staged luci.main.mediaurlbase"
+fi
+
+uci -q commit luci || undo
+rm -f /etc/config/vantage_theme-opkg /etc/config/vantage_theme.apk-new
+exit 0
+EOF
+chmod +x "$VTHEME_DIR/root/etc/uci-defaults/30_luci-theme-vantage"
+
+cat > "$VTHEME_DIR/Makefile" <<'EOF'
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=luci-theme-vantage
+PKG_VERSION:=1.0.20
+PKG_RELEASE:=1
+PKG_LICENSE:=GPL-3.0-or-later
+
+LUCI_TITLE:=Vantage Theme for LuCI (ztb666ai/ponwrt)
+LUCI_DEPENDS:=+luci-base
+LUCI_MINIFY_CSS:=0
+LUCI_MINIFY_JS:=0
+
+define Package/luci-theme-vantage/conffiles
+/etc/config/vantage_theme
+endef
+
+define Package/luci-theme-vantage/postrm
+#!/bin/sh
+[ "$${1:-}" != upgrade ] && [ "$${PKG_UPGRADE:-}" != 1 ] || exit 0
+[ -n "$${IPKG_INSTROOT}" ] || {
+	if [ "$$(uci -q get luci.main.mediaurlbase)" = "/luci-static/vantage" ]; then
+		alt="$$(uci -q get luci.themes.Bootstrap)"
+		[ -n "$$alt" ] || alt="$$(uci -q show luci.themes | sed -n "s|^luci\.themes\.[A-Za-z0-9_]*='\(/luci-static/[A-Za-z0-9_.-]*\)'$$|\1|p" | grep -v '^/luci-static/vantage$$' | head -n 1)"
+		[ -z "$$alt" ] || uci -q set luci.main.mediaurlbase="$$alt"
+	fi
+	uci -q delete luci.themes.Vantage
+	uci -q delete luci.main.vantage_https
+	uci -q commit luci
+}
+exit 0
+endef
+
+# call BuildPackage - OpenWrt buildroot signature
+include $(TOPDIR)/feeds/luci/luci.mk
+EOF
+
+# 2) 打包 luci-app-vantage
+VAPP_DIR="$PKG_DIR/luci-app-vantage"
+mkdir -p \
+  "$VAPP_DIR/htdocs/luci-static/resources/view" \
+  "$VAPP_DIR/root/etc/config" \
+  "$VAPP_DIR/root/etc/uci-defaults" \
+  "$VAPP_DIR/root/usr/share/luci/menu.d" \
+  "$VAPP_DIR/root/usr/share/rpcd/acl.d" \
+  "$VAPP_DIR/root/usr/share/rpcd/ucode" \
+  "$VAPP_DIR/root/usr/lib/lua/luci/i18n"
+
+cp -a "$VANTAGE_FILES/www/luci-static/resources/vantage" "$VAPP_DIR/htdocs/luci-static/resources/"
+cp -a "$VANTAGE_FILES/www/luci-static/resources/view/vantage" "$VAPP_DIR/htdocs/luci-static/resources/view/"
+cp -a "$VANTAGE_FILES/etc/config/vantage" "$VAPP_DIR/root/etc/config/"
+cp -a "$VANTAGE_FILES/usr/share/luci/menu.d/luci-app-vantage.json" "$VAPP_DIR/root/usr/share/luci/menu.d/"
+cp -a "$VANTAGE_FILES/usr/share/rpcd/acl.d/luci-app-vantage.json" "$VAPP_DIR/root/usr/share/rpcd/acl.d/"
+cp -a "$VANTAGE_FILES/usr/share/rpcd/ucode/luci.vantage" "$VAPP_DIR/root/usr/share/rpcd/ucode/"
+cp -a "$VANTAGE_FILES/usr/lib/lua/luci/i18n/vantage.zh-cn.lmo" "$VAPP_DIR/root/usr/lib/lua/luci/i18n/"
+
+cat > "$VAPP_DIR/root/etc/uci-defaults/30_luci-app-vantage" <<'EOF'
+#!/bin/sh
+rm -f /etc/config/vantage-opkg /etc/config/vantage.apk-new
+exit 0
+EOF
+chmod +x "$VAPP_DIR/root/etc/uci-defaults/30_luci-app-vantage"
+
+cat > "$VAPP_DIR/Makefile" <<'EOF'
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=luci-app-vantage
+PKG_VERSION:=1.0.20
+PKG_RELEASE:=1
+PKG_LICENSE:=GPL-3.0-or-later
+
+LUCI_TITLE:=Vantage Dashboard for LuCI (ztb666ai/ponwrt)
+LUCI_DEPENDS:=+luci-base +rpcd-mod-ucode +rpcd-mod-rrdns +ucode-mod-fs +ucode-mod-nl80211 +ucode-mod-rtnl +ucode-mod-ubus +ucode-mod-uci
+LUCI_MINIFY_CSS:=0
+LUCI_MINIFY_JS:=0
+
+define Package/luci-app-vantage/conffiles
+/etc/config/vantage
+endef
+
+# call BuildPackage - OpenWrt buildroot signature
+include $(TOPDIR)/feeds/luci/luci.mk
+EOF
+
+rm -rf "$VANTAGE_SRC"
+log "  ✅ 已生成魔改版 vantage 包: luci-theme-vantage, luci-app-vantage"
+endgroup
+
 group "集成 nikki 官方 feed"
 sed -i '/^src-git[[:space:]]\+nikki[[:space:]]/d' feeds.conf.default
 echo "src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main" >> feeds.conf.default
