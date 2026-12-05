@@ -481,21 +481,6 @@ jobs:
             echo "✅ 已合并自定义 etc/ 目录到固件 /etc"
           fi
 
-          # 3) 按机型自动分发专属 pon 配置（md / mf）
-          DEV_TAG=""
-          case "${PROFILE}" in
-            nokia_xg-040g-md*) DEV_TAG="md" ;;
-            nokia_xg-040g-mf*) DEV_TAG="mf" ;;
-          esac
-
-          if [ -n "$DEV_TAG" ] && [ -d "files/etc/config/${DEV_TAG}" ]; then
-            cp -rf "files/etc/config/${DEV_TAG}/." files/etc/config/
-            echo "✅ [${PROFILE}] 已应用专属配置: etc/config/${DEV_TAG}/ -> /etc/config/"
-          fi
-
-          # 清理 md / mf 分类目录，避免把另一台设备的 pon 配置打入固件
-          rm -rf files/etc/config/md files/etc/config/mf 2>/dev/null || true
-
           # 4) 修复可执行权限（git checkout 可能会丢失 +x 权限）
           [ -d files/sbin ] && chmod +x files/sbin/* 2>/dev/null || true
           [ -d files/usr/bin ] && chmod +x files/usr/bin/* 2>/dev/null || true
