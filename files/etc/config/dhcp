@@ -42,22 +42,3 @@ config odhcpd 'odhcpd'
 	option loglevel '4'
 	option piodir '/tmp/odhcpd-piodir'
 	option hostsdir '/tmp/hosts'
-
-config host
-	option name 'Macmini'
-	list mac '00:C5:85:08:8A:D4'
-	option ip '10.0.0.63'
-	option leasetime '12h'
-
-config host
-	option name 'ATV'
-	list mac '9C:3E:53:09:08:3B'
-	option ip '10.0.0.10'
-	option leasetime '12h'
-
-config host
-	option name 'OEC'
-	list mac 'D6:51:EB:55:BD:27'
-	option ip '10.0.0.30'
-	option leasetime '12h'
-
