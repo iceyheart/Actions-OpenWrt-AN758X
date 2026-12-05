@@ -28,8 +28,8 @@ config interface 'wan'
 	option device 'pon0.400'
 	option proto 'pppoe'
 	option sourcefilter '0'
-	option username '13705939589'
-	option password '787399'
+	option username ''
+	option password ''
 	option norelease '1'
 
 config device
